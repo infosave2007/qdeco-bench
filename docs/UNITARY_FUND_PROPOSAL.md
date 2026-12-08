@@ -10,7 +10,7 @@
 - **Project Title:** `qdeco-bench`: Open-Source Five-Channel Quantum Decoherence, Lindblad/Fokker–Planck, and Spectral Scrambling Benchmarks
 - **Applicant:** Oleg Kirichenko (`urevich55@gmail.com`) — `[Personalize: brief 2-sentence independent researcher / developer background]`
 - **License:** MIT Open-Source License
-- **Repository:** `[Personalize: https://github.com/infosave2007/qdeco-bench after pushing]`
+- **Repository:** https://github.com/infosave2007/qdeco-bench
 - **Requested Microgrant:** **\$4,000 USD**
 
 `qdeco-bench` is a lightweight, fully tested Python package (`numpy` + `scipy` only) delivering reproducible physical benchmarks across three interconnected areas of quantum technology:

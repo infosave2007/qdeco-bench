@@ -46,6 +46,11 @@ dev = [
 [project.scripts]
 qdeco-bench = "qdeco_bench.cli:main"
 
+[project.urls]
+Homepage = "https://github.com/infosave2007/qdeco-bench"
+Repository = "https://github.com/infosave2007/qdeco-bench"
+Issues = "https://github.com/infosave2007/qdeco-bench/issues"
+
 [tool.setuptools.packages.find]
 where = ["src"]
 
