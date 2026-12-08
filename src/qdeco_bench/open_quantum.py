@@ -19,6 +19,7 @@ from scipy.sparse.linalg import splu
 HBAR_C_MEV_FM = 197.3269804
 HBAR_GEV_S = 6.582119569e-25
 BBM_LOWER_BOUND = 1.0 + math.log(math.pi)
+_TRAPZ = getattr(np, "trapezoid", None) or getattr(np, "trapz")
 
 
 def solve_lindblad_rk4(
@@ -268,12 +269,12 @@ def solve_2d_fokker_planck(
 def analyze_wavefunction_uncertainty(x: np.ndarray, psi_raw: np.ndarray) -> dict[str, float]:
     """Compute Heisenberg, BBM entropic uncertainty S_x + S_p, and Fisher Cramer-Rao metrics."""
     dx = float(x[1] - x[0])
-    norm = math.sqrt(float(np.trapz(np.abs(psi_raw) ** 2, x)))
+    norm = math.sqrt(float(_TRAPZ(np.abs(psi_raw) ** 2, x)))
     psi = psi_raw / norm
     rho_x = np.abs(psi) ** 2
 
-    mean_x = float(np.trapz(x * rho_x, x))
-    var_x = float(np.trapz(((x - mean_x) ** 2) * rho_x, x))
+    mean_x = float(_TRAPZ(x * rho_x, x))
+    var_x = float(_TRAPZ(((x - mean_x) ** 2) * rho_x, x))
     delta_x = math.sqrt(max(0.0, var_x))
 
     n_pts = len(x)

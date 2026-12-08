@@ -19,10 +19,11 @@ from qdeco_bench.chaos import (
 
 
 def test_wigner_surmise_pdf_normalized() -> None:
+    trapz_fn = getattr(np, "trapezoid", None) or getattr(np, "trapz")
     r = np.linspace(0.0, 1.0, 1001)
     for ens in ("poisson", "goe", "gue"):
         pdf = wigner_surmise_r_pdf(r, ens)
-        norm = float(np.trapz(pdf, r))
+        norm = float(trapz_fn(pdf, r))
         assert abs(norm - 1.0) < 1.0e-4
 
 
