@@ -1,0 +1,54 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "qdeco-bench"
+version = "0.1.0"
+description = "Open-source benchmark suite for 5-channel quantum decoherence budgets, CPTP Lindblad/Fokker-Planck solvers, and 2D quantum chaos & Spectral Form Factor diagnostics."
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+authors = [
+  { name = "Oleg Kirichenko", email = "urevich55@gmail.com" },
+]
+keywords = [
+  "quantum-decoherence",
+  "open-quantum-systems",
+  "lindblad",
+  "optomechanics",
+  "quantum-chaos",
+  "spectral-form-factor",
+  "diosi-penrose",
+  "csl",
+]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Intended Audience :: Science/Research",
+  "License :: OSI Approved :: MIT License",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.9",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Topic :: Scientific/Engineering :: Physics",
+]
+dependencies = [
+  "numpy>=1.24",
+  "scipy>=1.10",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=7.0",
+]
+
+[project.scripts]
+qdeco-bench = "qdeco_bench.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
