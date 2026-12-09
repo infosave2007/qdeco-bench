@@ -40,6 +40,7 @@ jobs:
       - name: Run pytest suite
         run: pytest -v
       - name: Run CLI smoke checks
+        shell: bash
         run: |
           qdeco-bench budget --json > /dev/null
           qdeco-bench hardware --json > /dev/null
