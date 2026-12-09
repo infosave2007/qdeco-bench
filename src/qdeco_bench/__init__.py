@@ -30,6 +30,13 @@ from .decoherence import (
     magnetic_johnson_noise_hz,
     optical_tweezer_recoil_hz,
     seismic_trap_decoherence_hz,
+    sweep_platform_parameter,
+)
+from .exporters import (
+    export_qiskit_noise_params,
+    export_qutip_dephasing_spec,
+    to_qiskit_noise_model,
+    to_qutip_collapse_ops,
 )
 from .open_quantum import (
     BBM_LOWER_BOUND,
@@ -45,7 +52,7 @@ from .open_quantum import (
     solve_lindblad_rk4,
 )
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 
 __all__ = [
     "__version__",
@@ -69,6 +76,8 @@ __all__ = [
     "diosi_penrose_self_energy_j",
     "evaluate_hardware_t2_floors",
     "evaluate_platform_budget",
+    "export_qiskit_noise_params",
+    "export_qutip_dephasing_spec",
     "gas_decoherence_rate_hz",
     "gup_minimum_length_fm",
     "magnetic_johnson_noise_hz",
@@ -84,6 +93,9 @@ __all__ = [
     "spacing_ratio_stats",
     "spacing_ratios",
     "spectral_form_factor",
+    "sweep_platform_parameter",
+    "to_qiskit_noise_model",
+    "to_qutip_collapse_ops",
     "unfold_spectrum",
     "wigner_surmise_r_pdf",
 ]

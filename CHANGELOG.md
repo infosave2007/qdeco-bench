@@ -1,26 +1,23 @@
 # Changelog
 
+## [0.3.0] - 2026-12-09
+
+### Added
+- **QuTiP & Qiskit Aer Noise-Model Exporters (`src/qdeco_bench/exporters.py`):**
+  - `export_qutip_dephasing_spec` & `to_qutip_collapse_ops` converting physical 5-channel decoherence rates into exact `sqrt(Gamma_k / 2) * sigmaz()` Lindblad collapse operators.
+  - `export_qiskit_noise_params` & `to_qiskit_noise_model` computing exact gate-level phase-damping probabilities `p_phase = 1 - exp(-2 * Gamma_total * gate_time_s)`.
+  - Optional dependency extras `[qutip]` and `[qiskit]` in `pyproject.toml`, plus live `QuTiP` integration test executed in GitHub Actions CI.
+- **Parameter Sweeps & Expanded Cited Hardware Presets (`src/qdeco_bench/decoherence.py`):**
+  - `sweep_platform_parameter` helper + `qdeco-bench sweep` CLI (`--log`, `--csv`, `--json`).
+  - `qdeco-bench export` CLI (`--target qutip|qiskit`).
+  - Expanded hardware benchmark table from 5 to **8** cited experimental platforms (`Superconducting_Fluxonium_Qubit`, `Diamond_NV_Center_Spin`, `Optical_87Sr_Lattice_Clock`) with DOIs/citations.
+- **Submission & Ecosystem Kit:**
+  - `docs/VIDEO_PITCH_SCRIPT.md` (2-minute Unitary Foundation application pitch + terminal demo commands).
+  - `docs/ECOSYSTEM_SUBMISSIONS.md` (PyPI, QOSF `awesome-quantum-software`, Discord/GitHub Discussions templates).
+  - `paper/paper.md` and `paper/paper.bib` (complete JOSS manuscript draft).
+
 ## [0.2.0] - 2026-12-09
-
-### Physics & Numerical Accuracy Fixes
-- **CSL Uniform-Sphere Rate (`csl_rate_hz`):** Replaced the heuristic `(3 / (2 * alpha^2))^1.5` approximation (which underpredicted up to ~4.9x for `R >> r_c`) with exact 3D k-space uniform-sphere quadrature and analytical small-`dx` factorization for stability down to picometer displacements.
-- **Blackbody Decoherence (`blackbody_decoherence_rate_hz`):** Fixed internal thermal emission prefactor from sphere volume `(4/3) pi R^3` to exact `R^3` (removing an extraneous `4*pi/3` factor) and added background photon absorption at `t_env_k` satisfying detailed balance (`Gamma_emit == Gamma_absorb` at thermal equilibrium). Returns a 3-tuple `(scatter, emit, absorb)`.
-- **Magnetic Johnson Wall Noise (`magnetic_johnson_noise_hz`):** Fixed SI dimensional error (missing length power in `1/d^4` term) using Biot–Savart / Henkel–Pötting gradient noise for both half-space (`1/d^3`) and finite-thickness slabs (`1/d^3 - 1/(d+t_wall)^3`), and promoted `1e-8` shielding factor from a magic boolean into an explicit `shield_attenuation` float parameter.
-- **Residual Gas Scattering (`gas_decoherence_rate_hz`):** Corrected long-wavelength exponent to `(8*pi/3) * (dx/lam_th)^2` matching the exact Joos–Zeh / Hornberger hard-sphere coefficient `8*sqrt(2*pi)/3`.
-- **Seismic Trap Noise (`seismic_trap_decoherence_hz`):** Applied exact `1/4` factor matching the standard one-sided engineering displacement PSD `S_x [m^2/Hz]`.
-- **Explicit Gas Temperature (`PlatformConfig`):** Added explicit `t_gas_k`, `t_wall_m`, and `shield_attenuation` fields; removed the hidden `max(t_env_k, 4.0)` floor.
-
-### Solvers, Diagnostics & CLI
-- Added strictly CPTP matrix-exponential Liouvillian propagator `build_liouvillian_superoperator` & `solve_lindblad_exact` (`run_pointer_dephasing_benchmark` defaults to `"exact"`; clarified RK4 documentation regarding large-step positivity).
-- Added `spacing_ratio_stats` returning mean `<r>` alongside finite-sample standard error (`stderr`) and updated `qdeco-bench chaos` default grid to `48x34`.
-- Added input domain validation (`ValueError` on negative physical parameters).
-- Added `qdeco-bench report` subcommand generating Markdown tables synced to README.
-
-### Documentation, Packaging & CI
-- Added `docs/MODELS.md`, `CHANGELOG.md`, `CONTRIBUTING.md`, `CITATION.cff`.
-- Rewrote `docs/UNITARY_FUND_PROPOSAL.md` around 3 scoped `$4,000` work packages.
-- Expanded CI matrix to Ubuntu (Python 3.10–3.13), macOS (3.12), Windows (3.12), plus sdist/wheel build verification.
-- Expanded test suite to 28 automated unit, physics-quadrature, and README-sync tests.
+- Audited 6 physics/dimensional fixes across CSL, blackbody emission/absorption, Biot–Savart magnetic Johnson noise, Joos–Zeh gas scaling, 1/4 seismic PSD, explicit `t_gas_k`, exact CPTP Liouvillian propagator, `<r> +/- stderr`, `docs/MODELS.md`, and multi-OS CI.
 
 ## [0.1.0] - 2026-12-08
 - Initial public release.

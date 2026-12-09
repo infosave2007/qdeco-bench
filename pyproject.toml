@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "qdeco-bench"
-version = "0.2.0"
+version = "0.3.0"
 description = "Open-source benchmark suite for 5-channel quantum decoherence budgets, CPTP Lindblad/Fokker-Planck solvers, and 2D quantum chaos & Spectral Form Factor diagnostics."
 readme = "README.md"
 requires-python = ">=3.9"
@@ -42,6 +42,12 @@ dependencies = [
 [project.optional-dependencies]
 dev = [
   "pytest>=7.0",
+]
+qutip = [
+  "qutip>=5.0",
+]
+qiskit = [
+  "qiskit-aer>=0.14",
 ]
 
 [project.scripts]

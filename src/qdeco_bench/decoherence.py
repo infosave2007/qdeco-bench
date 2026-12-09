@@ -12,9 +12,9 @@ hardware T2 ceilings.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import math
-from typing import Any, Optional
+from typing import Any, Optional, Sequence
 
 from scipy.integrate import quad
 
@@ -504,6 +504,54 @@ def evaluate_platform_budget(cfg: PlatformConfig) -> dict[str, Any]:
     }
 
 
+_SWEEPABLE_FIELDS = frozenset(
+    {
+        "radius_m",
+        "rho_kg_m3",
+        "dx_m",
+        "p_mbar",
+        "t_gas_k",
+        "t_env_k",
+        "t_int_k",
+        "i0_w_m2",
+        "d_wall_m",
+        "b_resid_t",
+        "shield_attenuation",
+        "s_x_m2_hz",
+    }
+)
+
+
+def sweep_platform_parameter(
+    cfg: PlatformConfig,
+    param: str,
+    values: Sequence[float],
+) -> list[dict[str, Any]]:
+    """Sweep one physical parameter of a `PlatformConfig` across a sequence of values."""
+    if param not in _SWEEPABLE_FIELDS:
+        raise ValueError(
+            f"Unsupported sweep parameter {param!r}; choose from {sorted(_SWEEPABLE_FIELDS)}"
+        )
+    rows: list[dict[str, Any]] = []
+    for val in values:
+        fval = float(val)
+        mod_cfg = replace(cfg, **{param: fval})
+        res = evaluate_platform_budget(mod_cfg)
+        rows.append(
+            {
+                "param": param,
+                "value": fval,
+                "Gamma_DP_Hz": res["Gamma_DP_Hz"],
+                "Gamma_CSL_GRW_Hz": res["Gamma_CSL_GRW_Hz"],
+                "Gamma_env_total_Hz": res["Gamma_env_total_Hz"],
+                "SNR_DP": res["SNR_DP"],
+                "dominant_bottleneck_channel": res["dominant_bottleneck_channel"],
+                "P_max_mbar_for_SNR3": res["P_max_mbar_for_SNR3"],
+            }
+        )
+    return rows
+
+
 @dataclass(frozen=True)
 class HardwarePlatformSpec:
     """Hardware coherence vs Diosi-Penrose T2_max bound specification."""
@@ -513,6 +561,7 @@ class HardwarePlatformSpec:
     radius_m: float
     sep_m: float
     lab_t2_s: float
+    citation: str = ""
 
 
 def evaluate_hardware_t2_floors() -> list[dict[str, Any]]:
@@ -523,17 +572,70 @@ def evaluate_hardware_t2_floors() -> list[dict[str, Any]]:
     nb_budget = evaluate_platform_budget(nb_cfg)
 
     specs = (
-        HardwarePlatformSpec("Superconducting_Transmon_Qubit", 1.0e-19, 1.0e-6, 1.0e-9, 5.0e-4),
-        HardwarePlatformSpec("Trapped_171Yb_Ion", 2.84e-25, 1.0e-14, 1.0e-6, 10.0),
-        HardwarePlatformSpec("Optical_SiO2_100nm_Sphere", 9.2e-18, 5.0e-8, 1.0e-7, 1.0e-2),
+        HardwarePlatformSpec(
+            "Superconducting_Transmon_Qubit",
+            1.0e-19,
+            1.0e-6,
+            1.0e-9,
+            5.0e-4,
+            "Place et al., Nat. Commun. 12, 1779 (2021)",
+        ),
+        HardwarePlatformSpec(
+            "Superconducting_Fluxonium_Qubit",
+            2.0e-19,
+            2.0e-6,
+            5.0e-9,
+            1.5e-3,
+            "Somoroff et al., Phys. Rev. Lett. 130, 267001 (2023)",
+        ),
+        HardwarePlatformSpec(
+            "Trapped_171Yb_Ion",
+            2.84e-25,
+            1.0e-14,
+            1.0e-6,
+            10.0,
+            "Wang et al., Nat. Photonics 15, 290 (2021)",
+        ),
+        HardwarePlatformSpec(
+            "Diamond_NV_Center_Spin",
+            1.99e-26,
+            1.5e-10,
+            1.0e-10,
+            1.5,
+            "Abobeih et al., Nat. Commun. 9, 2552 (2018)",
+        ),
+        HardwarePlatformSpec(
+            "Optical_87Sr_Lattice_Clock",
+            1.44e-25,
+            2.0e-10,
+            5.0e-7,
+            30.0,
+            "Bothwell et al., Nature 602, 420 (2022)",
+        ),
+        HardwarePlatformSpec(
+            "Optical_SiO2_100nm_Sphere",
+            9.2e-18,
+            5.0e-8,
+            1.0e-7,
+            1.0e-2,
+            "Delic et al., Science 367, 892 (2020)",
+        ),
         HardwarePlatformSpec(
             "Cryo_Meissner_Nb_1um_Sphere",
             nb_budget["mass_kg"],
             nb_cfg.radius_m,
             nb_cfg.dx_m,
             0.10,
+            "Cryogenic Meissner free-fall benchmark",
         ),
-        HardwarePlatformSpec("Cryo_10um_Nb_Membrane", 8.57e-12, 1.0e-5, 1.0e-7, 1.0e-3),
+        HardwarePlatformSpec(
+            "Cryo_10um_Nb_Membrane",
+            8.57e-12,
+            1.0e-5,
+            1.0e-7,
+            1.0e-3,
+            "Cryogenic nanomechanical drum benchmark",
+        ),
     )
 
     rows: list[dict[str, Any]] = []
@@ -547,6 +649,7 @@ def evaluate_hardware_t2_floors() -> list[dict[str, Any]]:
                 "T2_DP_limit_s": float(t2_dp),
                 "lab_T2_s": float(sp.lab_t2_s),
                 "DP_dominant_over_lab": bool(t2_dp < sp.lab_t2_s),
+                "citation": sp.citation,
             }
         )
     return rows

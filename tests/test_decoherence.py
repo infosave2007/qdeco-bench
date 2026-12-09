@@ -180,7 +180,11 @@ def test_default_optomechanical_benchmarks_and_hardware() -> None:
     assert by_name["Space_MAQRO_Diamond_1um_1e16mbar"]["SNR_DP"] > 500.0
 
     rows = {row["platform"]: row for row in evaluate_hardware_t2_floors()}
+    assert len(rows) == 8
     assert rows["Superconducting_Transmon_Qubit"]["T2_DP_limit_s"] > 1.0e14
+    assert rows["Superconducting_Fluxonium_Qubit"]["T2_DP_limit_s"] > 1.0e12
+    assert rows["Diamond_NV_Center_Spin"]["T2_DP_limit_s"] > 1.0e17
+    assert rows["Optical_87Sr_Lattice_Clock"]["T2_DP_limit_s"] > 1.0e15
     assert not rows["Superconducting_Transmon_Qubit"]["DP_dominant_over_lab"]
     assert rows["Cryo_Meissner_Nb_1um_Sphere"]["DP_dominant_over_lab"]
     assert 0.003 < rows["Cryo_Meissner_Nb_1um_Sphere"]["T2_DP_limit_s"] < 0.005

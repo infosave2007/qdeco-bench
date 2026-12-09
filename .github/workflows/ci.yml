@@ -46,4 +46,22 @@ jobs:
           qdeco-bench hardware --json > /dev/null
           qdeco-bench lindblad --json > /dev/null
           qdeco-bench chaos --nx 28 --ny 20 --json > /dev/null
+          qdeco-bench sweep --log --points 4 --json > /dev/null
+          qdeco-bench export --target qutip --json > /dev/null
+          qdeco-bench export --target qiskit --json > /dev/null
           qdeco-bench report --json > /dev/null
+
+  test-qutip-integration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install package with QuTiP extra
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev,qutip]"
+      - name: Verify live QuTiP mesolve integration
+        run: pytest -v tests/test_exporters.py

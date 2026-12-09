@@ -4,7 +4,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-green.svg)](pyproject.toml)
 
-**`qdeco-bench`** is an open-source Python benchmark suite for **5-channel quantum decoherence budgeting**, **open-quantum-system solvers**, and **2D quantum chaos / spectral scrambling diagnostics**.
+**`qdeco-bench`** is an open-source Python benchmark suite for **5-channel quantum decoherence budgeting**, **calibrated QuTiP / Qiskit Aer noise export**, **open-quantum-system solvers**, and **2D quantum chaos diagnostics**.
 
 It gives quantum hardware engineers, levitated-optomechanics experimentalists, and open-quantum-systems researchers fast, deterministic, dependency-light (`numpy` + `scipy`) tools with documented physical regimes ([`docs/MODELS.md`](docs/MODELS.md)):
 
@@ -14,28 +14,31 @@ It gives quantum hardware engineers, levitated-optomechanics experimentalists, a
    - Optical tweezer photon-recoil heating (Mie-capped Rayleigh cross section)
    - Thermal magnetic Johnson wall noise from Biot–Savart / Henkel–Pötting PSD (half-space $d^{-3}$ and finite slab $t_{\mathrm{wall}}$ with explicit `shield_attenuation`)
    - Seismic / mechanical trap-gradient noise (one-sided displacement PSD $S_x$ convention)
-   - Extended uniform-sphere Diósi–Penrose (`Gamma_DP`), uniform-sphere 3D k-space CSL (`GRW` & `Adler`), and hardware `T2_DP` coherence ceilings.
-2. **Open-Quantum Solvers & Information Bounds (`qdeco_bench.open_quantum`)**:
-   - Strict CPTP Liouvillian superoperator propagator `solve_lindblad_exact` ($\exp(\mathcal{L}t)$ via `scipy.linalg.expm`) plus explicit RK4 solver `solve_lindblad_rk4` for small-step integration.
-   - Mass-conserving 2D finite-volume Crank–Nicolson Fokker–Planck solver for double-slit + phase-vortex relaxation under the H-theorem.
-   - Wavefunction uncertainty suite: Heisenberg `dx * dp`, Białynicki-Birula–Mycielski (BBM) entropic sum `S_x + S_p >= 1 + ln(pi)`, Quantum Fisher Information, GUP bounds, and Mandelstam–Tamm quantum speed limits.
-3. **2D Quantum Chaos & Spectral Form Factor Diagnostics (`qdeco_bench.chaos`)**:
-   - Integrable 2D lattices/continuum billiards (Poisson), T-symmetric desymmetrized stadium cavities (GOE), and Peierls magnetic-flux cavities (GUE) with finite-sample `<r> +/- stderr` vs. Atas *et al.* (2013) Wigner surmises (`Poisson: 0.3863`, `GOE: 0.5307`, `GUE: 0.5996`).
-   - Polynomial spectral unfolding and Gaussian-filtered Spectral Form Factor (SFF) extracting dip, linear scrambling ramp slope, and plateau.
+   - Extended uniform-sphere Diósi–Penrose (`Gamma_DP`), uniform-sphere 3D k-space CSL (`GRW` & `Adler`), parameter sweeps (`sweep_platform_parameter`), and **8** cited hardware `T2_DP` ceilings.
+2. **QuTiP & Qiskit Aer Noise-Model Exporters (`qdeco_bench.exporters`)**:
+   - Calibrated collapse-operator specifications (`export_qutip_dephasing_spec`, `to_qutip_collapse_ops`) with $\gamma_k = \Gamma_k / 2$ so `qutip.mesolve` reproduces exact physical $T_2 = 1 / \Gamma_{\mathrm{total}}$.
+   - Gate-calibrated phase-damping exports (`export_qiskit_noise_params`, `to_qiskit_noise_model`) with $p_{\mathrm{phase}} = 1 - \exp(-2\Gamma_{\mathrm{total}}t_{\mathrm{gate}})$ for Qiskit Aer.
+3. **Open-Quantum Solvers & 2D Quantum Chaos (`open_quantum.py`, `chaos.py`)**:
+   - Strict CPTP Liouvillian superoperator propagator `solve_lindblad_exact` ($\exp(\mathcal{L}t)$ via `scipy.linalg.expm`) plus explicit RK4 solver `solve_lindblad_rk4`.
+   - Mass-conserving 2D finite-volume Crank–Nicolson Fokker–Planck solver (`41x41` double-slit + phase vortex) and BBM/QFI/QSL wavefunction uncertainty bounds.
+   - Integrable 2D Poisson, T-symmetric GOE, and magnetic-flux GUE spectra with `<r> +/- stderr` vs. Atas *et al.* (2013) Wigner surmises and Gaussian-filtered SFF.
 
 ---
 
 ## Installation
 
+Core (`numpy` + `scipy` only):
+
 ```bash
 pip install -e .
 ```
 
-For development and tests:
+With optional simulator integrations or dev tests:
 
 ```bash
+pip install -e ".[qutip]"
+pip install -e ".[qiskit]"
 pip install -e ".[dev]"
-pytest -v
 ```
 
 ---
@@ -46,20 +49,22 @@ pytest -v
 # 1. Compare 5-channel decoherence budgets & DP SNR across optomechanical setups
 qdeco-bench budget
 
-# 2. Evaluate gravitational T2_DP floors against quantum hardware coherence times
+# 2. Evaluate gravitational T2_DP floors across 8 cited quantum hardware platforms
 qdeco-bench hardware
 
-# 3. Run CPTP exact exponential Lindblad pointer einselection benchmark (0.70, 0.30)
+# 3. Sweep vacuum pressure on a free-fall Nb sphere (supports --log, --csv, --json)
+qdeco-bench sweep --platform Ground_Meissner_Nb_1um_FreeFall_NbShield --param p_mbar --start 1e-16 --stop 1e-12 --points 5 --log
+
+# 4. Export calibrated collapse rates / phase-damping parameters for QuTiP or Qiskit Aer
+qdeco-bench export --target qutip
+qdeco-bench export --target qiskit --gate-time-s 1e-6
+
+# 5. Run CPTP exact exponential Lindblad & 2D Poisson -> GOE -> GUE chaos checks
 qdeco-bench lindblad --p0 0.70 --gamma 1.5 --method exact
-
-# 4. Run 2D Poisson -> GOE -> GUE spacing statistics (+/- stderr) & SFF diagnostics
 qdeco-bench chaos --alpha 0.137 --nx 48 --ny 34
-
-# 5. Print live-computed Markdown benchmark tables
-qdeco-bench report
 ```
 
-Every subcommand supports `--json` for machine-readable output.
+Every subcommand supports `--json` for machine-readable CI/pipeline integration.
 
 ---
 
@@ -83,7 +88,10 @@ Generated directly from code (`qdeco-bench report` — checked against live code
 | Hardware Platform | `Gamma_DP` [Hz] | `T2_DP` [s] | Lab `T2` [s] | DP Limit < Lab `T2` |
 |---|---:|---:|---:|:---:|
 | `Superconducting_Transmon_Qubit` | `3.163e-15` | `3.161e+14` | `5.00e-04` | No |
+| `Superconducting_Fluxonium_Qubit` | `3.952e-14` | `2.530e+13` | `1.50e-03` | No |
 | `Trapped_171Yb_Ion` | `6.126e-12` | `1.632e+11` | `1.00e+01` | No |
+| `Diamond_NV_Center_Spin` | `2.799e-19` | `3.573e+18` | `1.50e+00` | No |
+| `Optical_87Sr_Lattice_Clock` | `7.872e-17` | `1.270e+16` | `3.00e+01` | No |
 | `Optical_SiO2_100nm_Sphere` | `7.500e-04` | `1.333e+03` | `1.00e-02` | No |
 | `Cryo_Meissner_Nb_1um_Sphere` | `2.600e+02` | `3.847e-03` | `1.00e-01` | Yes |
 | `Cryo_10um_Nb_Membrane` | `2.315e+02` | `4.319e-03` | `1.00e-03` | No |
@@ -91,9 +99,10 @@ Generated directly from code (`qdeco-bench report` — checked against live code
 
 ---
 
-## Documentation
+## Documentation & Submission Assets
 
 - [Physical Models, Equations & Validity Limits](docs/MODELS.md)
-- [Changelog](CHANGELOG.md)
-- [Contributing Guide](CONTRIBUTING.md)
-- [MIT License](LICENSE)
+- [Unitary Foundation Microgrant Proposal](docs/UNITARY_FUND_PROPOSAL.md) & [2-Minute Video Pitch Script](docs/VIDEO_PITCH_SCRIPT.md)
+- [PyPI, QOSF & Community Submission Kit](docs/ECOSYSTEM_SUBMISSIONS.md)
+- [JOSS Paper Draft (`paper/paper.md`)](paper/paper.md)
+- [Changelog](CHANGELOG.md) | [Contributing Guide](CONTRIBUTING.md) | [MIT License](LICENSE)

@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import argparse
+import csv
+import io
 import json
 import math
 import sys
@@ -23,10 +25,20 @@ from .chaos import (
 )
 from .decoherence import (
     DEFAULT_OPTOMECHANICAL_PLATFORMS,
+    PlatformConfig,
     evaluate_hardware_t2_floors,
     evaluate_platform_budget,
+    sweep_platform_parameter,
 )
+from .exporters import export_qiskit_noise_params, export_qutip_dephasing_spec
 from .open_quantum import run_pointer_dephasing_benchmark
+
+
+def _resolve_platform(name: str) -> PlatformConfig:
+    by_name = {cfg.name: cfg for cfg in DEFAULT_OPTOMECHANICAL_PLATFORMS}
+    if name not in by_name:
+        raise ValueError(f"Unknown platform {name!r}; available: {sorted(by_name)}")
+    return by_name[name]
 
 
 def _cmd_budget(as_json: bool) -> int:
@@ -127,6 +139,91 @@ def _cmd_chaos(alpha: float, nx: int, ny: int, as_json: bool) -> int:
     return 0
 
 
+def _cmd_sweep(
+    platform_name: str,
+    param: str,
+    start: float,
+    stop: float,
+    points: int,
+    log_scale: bool,
+    as_json: bool,
+    as_csv: bool,
+) -> int:
+    cfg = _resolve_platform(platform_name)
+    if log_scale:
+        if start <= 0.0 or stop <= 0.0:
+            raise ValueError("--log sweep requires strictly positive --start and --stop")
+        values = np.geomspace(start, stop, points).tolist()
+    else:
+        values = np.linspace(start, stop, points).tolist()
+    rows = sweep_platform_parameter(cfg, param, values)
+    if as_json:
+        print(json.dumps({"platform": platform_name, "param": param, "rows": rows}, indent=2))
+        return 0
+    if as_csv:
+        buf = io.StringIO()
+        writer = csv.DictWriter(buf, fieldnames=list(rows[0].keys()))
+        writer.writeheader()
+        writer.writerows(rows)
+        print(buf.getvalue(), end="")
+        return 0
+    print(f"Parameter sweep on {platform_name} ({param}):")
+    print(f"{param:>14} {'Gamma_DP [Hz]':>14} {'Gamma_env [Hz]':>15} {'SNR_DP':>11} {'Bottleneck':<18}")
+    print("-" * 76)
+    for row in rows:
+        print(
+            f"{row['value']:>14.3e} "
+            f"{row['Gamma_DP_Hz']:>14.3e} "
+            f"{row['Gamma_env_total_Hz']:>15.3e} "
+            f"{row['SNR_DP']:>11.3e} "
+            f"{row['dominant_bottleneck_channel']:<18}"
+        )
+    return 0
+
+
+def _cmd_export(
+    platform_name: str,
+    target: str,
+    gate_time_s: float,
+    include_dp: bool,
+    as_json: bool,
+) -> int:
+    cfg = _resolve_platform(platform_name)
+    if target == "qutip":
+        spec = export_qutip_dephasing_spec(cfg, include_dp=include_dp)
+        serializable = {
+            "platform": spec["platform"],
+            "include_dp": spec["include_dp"],
+            "gamma_total_hz": spec["gamma_total_hz"],
+            "t2_s": spec["t2_s"],
+            "channels": [
+                {
+                    "channel": ch["channel"],
+                    "rate_hz": ch["rate_hz"],
+                    "lindblad_rate": ch["lindblad_rate"],
+                }
+                for ch in spec["channels"]
+            ],
+        }
+        if as_json:
+            print(json.dumps(serializable, indent=2))
+            return 0
+        print(f"QuTiP collapse-operator spec for {spec['platform']} (T2 = {spec['t2_s']:.3e} s):")
+        for ch in serializable["channels"]:
+            print(f"  {ch['channel']:<20}: rate={ch['rate_hz']:.3e} Hz -> c_op = sqrt({ch['lindblad_rate']:.3e}) * sigmaz()")
+        return 0
+
+    params = export_qiskit_noise_params(cfg, gate_time_s=gate_time_s, include_dp=include_dp)
+    if as_json:
+        print(json.dumps(params, indent=2))
+        return 0
+    print(f"Qiskit Aer phase-damping params for {params['platform']}:")
+    print(f"  gamma_total_hz : {params['gamma_total_hz']:.3e} Hz (T2 = {params['t2_s']:.3e} s)")
+    print(f"  gate_time_s    : {params['gate_time_s']:.3e} s")
+    print(f"  p_phase        : {params['p_phase']:.6e}")
+    return 0
+
+
 def generate_markdown_report() -> str:
     """Generate live-computed Markdown benchmark tables synced with the codebase."""
     budgets = [evaluate_platform_budget(cfg) for cfg in DEFAULT_OPTOMECHANICAL_PLATFORMS]
@@ -194,6 +291,23 @@ def build_parser() -> argparse.ArgumentParser:
     p_chaos.add_argument("--ny", type=int, default=34, help="Grid points along y.")
     p_chaos.add_argument("--json", action="store_true", help="Emit JSON output.")
 
+    p_sweep = sub.add_parser("sweep", help="Sweep a physical parameter across a platform budget.")
+    p_sweep.add_argument("--platform", default="Ground_Meissner_Nb_1um_FreeFall_NbShield", help="Preset platform name.")
+    p_sweep.add_argument("--param", default="p_mbar", help="PlatformConfig field to sweep.")
+    p_sweep.add_argument("--start", type=float, default=1.0e-16, help="Sweep start value.")
+    p_sweep.add_argument("--stop", type=float, default=1.0e-12, help="Sweep end value.")
+    p_sweep.add_argument("--points", type=int, default=5, help="Number of grid points.")
+    p_sweep.add_argument("--log", action="store_true", help="Use logarithmic grid spacing.")
+    p_sweep.add_argument("--json", action="store_true", help="Emit JSON output.")
+    p_sweep.add_argument("--csv", action="store_true", help="Emit CSV output.")
+
+    p_export = sub.add_parser("export", help="Export calibrated QuTiP or Qiskit Aer noise parameters.")
+    p_export.add_argument("--platform", default="Ground_Meissner_Nb_1um_FreeFall_NbShield", help="Preset platform name.")
+    p_export.add_argument("--target", choices=("qutip", "qiskit"), default="qutip", help="Target framework.")
+    p_export.add_argument("--gate-time-s", type=float, default=1.0e-6, help="Gate duration [s] for Qiskit Aer.")
+    p_export.add_argument("--include-dp", action="store_true", help="Include Diosi-Penrose collapse channel.")
+    p_export.add_argument("--json", action="store_true", help="Emit JSON output.")
+
     p_report = sub.add_parser("report", help="Generate live-computed Markdown benchmark tables.")
     p_report.add_argument("--json", action="store_true", help="Emit JSON output.")
 
@@ -211,6 +325,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         return _cmd_lindblad(args.p0, args.gamma, args.method, args.json)
     if args.command == "chaos":
         return _cmd_chaos(args.alpha, args.nx, args.ny, args.json)
+    if args.command == "sweep":
+        return _cmd_sweep(
+            args.platform, args.param, args.start, args.stop, args.points, args.log, args.json, args.csv
+        )
+    if args.command == "export":
+        return _cmd_export(args.platform, args.target, args.gate_time_s, args.include_dp, args.json)
     if args.command == "report":
         return _cmd_report(args.json)
     parser.error(f"Unknown command: {args.command}")
