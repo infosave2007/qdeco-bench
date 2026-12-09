@@ -9,7 +9,7 @@ tags:
   - quantum chaos
 authors:
   - name: Oleg Kirichenko
-    orcid: 0000-0000-0000-0000
+    orcid: 0009-0001-1036-3265
     affiliation: 1
 affiliations:
   - name: Independent Researcher
