@@ -12,6 +12,7 @@
 - **Project Name:** `qdeco-bench`: Five-Channel Physical Decoherence Auditor & QuTiP / Qiskit Aer Noise-Model Exporter
 - **Requested Grant:** **\$4,000 USD** (12-week scope)
 - **Repository:** https://github.com/infosave2007/qdeco-bench (`v0.3.0`, MIT License)
+- **PyPI Package:** https://pypi.org/project/qdeco-bench/ (`pip install qdeco-bench`)
 - **Maintainer:** Oleg Kirichenko (`urevich55@gmail.com`) — `[FILL IN: 2 sentences on your software/physics background and weekly hours committed over the 12-week grant]`
 
 ---

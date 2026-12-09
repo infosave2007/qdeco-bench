@@ -1,6 +1,7 @@
 # qdeco-bench
 
 [![CI](https://github.com/infosave2007/qdeco-bench/actions/workflows/ci.yml/badge.svg)](https://github.com/infosave2007/qdeco-bench/actions/workflows/ci.yml)
+[![PyPI version](https://img.shields.io/pypi/v/qdeco-bench.svg)](https://pypi.org/project/qdeco-bench/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-green.svg)](pyproject.toml)
 
@@ -27,18 +28,19 @@ It gives quantum hardware engineers, levitated-optomechanics experimentalists, a
 
 ## Installation
 
-Core (`numpy` + `scipy` only):
+Install from [PyPI](https://pypi.org/project/qdeco-bench/) (`numpy` + `scipy` only):
 
 ```bash
-pip install -e .
+pip install qdeco-bench
 ```
 
-With optional simulator integrations or dev tests:
+With optional simulator integrations or development tests:
 
 ```bash
-pip install -e ".[qutip]"
-pip install -e ".[qiskit]"
+pip install "qdeco-bench[qutip]"
+pip install "qdeco-bench[qiskit]"
 pip install -e ".[dev]"
+pytest -v
 ```
 
 ---
