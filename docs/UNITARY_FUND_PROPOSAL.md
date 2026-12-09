@@ -1,59 +1,68 @@
 # Unitary Fund Microgrant Application Draft (`qdeco-bench`)
 
-> **Submission Note (`[Personalize before submission]`):**
-> Review and personalize fields marked `[Personalize ...]` (applicant biography, GitHub repository URL after pushing, and availability timeline) before submitting via the official Unitary Fund microgrant form.
+> **Notes Before Submission (`[FILL IN]`):**
+> - Fill in the two `[FILL IN]` items in Section 1 & Section 5 (applicant background and weekly time commitment).
+> - Verify headings and word limits against the live Unitary Fund microgrant web form before submitting.
 
 ---
 
-## 1. Project Summary
+## 1. Project Overview
 
-- **Project Title:** `qdeco-bench`: Open-Source Five-Channel Quantum Decoherence, Lindblad/Fokker–Planck, and Spectral Scrambling Benchmarks
-- **Applicant:** Oleg Kirichenko (`urevich55@gmail.com`) — `[Personalize: brief 2-sentence independent researcher / developer background]`
-- **License:** MIT Open-Source License
-- **Repository:** https://github.com/infosave2007/qdeco-bench
-- **Requested Microgrant:** **\$4,000 USD**
-
-`qdeco-bench` is a lightweight, fully tested Python package (`numpy` + `scipy` only) delivering reproducible physical benchmarks across three interconnected areas of quantum technology:
-
-1. **Five-channel environmental decoherence & collapse budgeting** for levitated optomechanics, superconducting circuits, and trapped ions (residual gas scattering, blackbody Rayleigh/emission photon noise, optical tweezer recoil, magnetic Johnson wall noise with superconducting Meissner shielding, and trap-gradient seismic vibration), directly computing experimental `SNR` and maximum residual vacuum thresholds `P_max`.
-2. **CPTP open-quantum-system and quantum-information verification tools**, including a trace- and positivity-preserving Lindblad master-equation solver, a 2D mass-conserving Crank–Nicolson Fokker–Planck Born-relaxation solver, and wavefunction uncertainty metrics (Heisenberg, Białynicki-Birula–Mycielski entropic uncertainty, Quantum Fisher Information, and Mandelstam–Tamm speed limits).
-3. **2D quantum chaos & Spectral Form Factor (SFF) diagnostics** enabling clean numerical studies of `Poisson -> GOE -> GUE` transitions in Peierls-flux tight-binding billiards, Wigner-surmise comparisons, and slope–dip–ramp–plateau scrambling ramps.
+- **Project Name:** `qdeco-bench`: Noise-Budget Auditing & QuTiP/Qiskit Export for Quantum Hardware and Optomechanical Systems
+- **Requested Grant:** **\$4,000 USD** (12-week scope)
+- **Repository:** https://github.com/infosave2007/qdeco-bench (`v0.2.0`, MIT License)
+- **Maintainer:** Oleg Kirichenko (`urevich55@gmail.com`) — `[FILL IN: 2 sentences on your software/physics background and weekly hours committed over the 12-week grant]`
 
 ---
 
-## 2. Problem & Community Need
+## 2. Problem & Community Utility
 
-In macroscopic quantum-superposition experiments and noisy quantum hardware design, researchers regularly compute isolated noise channels in ad-hoc scripts, often overlooking competing bottlenecks—for example, optical tweezer photon recoil (`~4e13 Hz`) completely masking gravitational or anomalous dephasing in `200 nm` silica traps, or unshielded magnetic Johnson noise near metallic cryostat walls. Meanwhile, benchmarks bridging quantum thermodynamics (`S_vN`), entropic uncertainty bounds (`S_x + S_p`), and many-body spectral rigidity (Spectral Form Factors) rarely live in a single lightweight, CI-tested, pip-installable package with strict negative controls.
+Quantum hardware engineers and levitated-optomechanics groups routinely re-implement environmental decoherence estimates (residual gas scattering, blackbody scattering/emission/absorption, photon recoil, magnetic Johnson wall noise, and mechanical trap noise) across brittle one-off scripts. Errors in PSD conventions ($1$-sided vs. $2$-sided factors), thin-slab vs. half-space wall geometry, or hidden vacuum-temperature floors frequently produce order-of-magnitude discrepancies.
 
-`qdeco-bench` fills this gap by providing an audited, modular baseline library that requires zero proprietary dependencies, runs its entire unit/physics verification suite in seconds, and exposes both Python APIs and `--json` CLI pipelines.
+`qdeco-bench` provides a tested, MIT-licensed, pure `numpy` + `scipy` reference baseline (28 automated unit, quadrature, and documentation-sync tests, documented equations in `docs/MODELS.md`) that computes calibrated multi-channel dephasing budgets and compares competing noise bottlenecks across superconducting qubits, trapped ions, optical tweezers, cryogenic free-fall traps, and space architectures.
 
----
-
-## 3. Technical Deliverables & 12-Week Milestone Plan
-
-Already completed in v0.1.0 (ready at application time):
-- Core package (`src/qdeco_bench/{decoherence,open_quantum,chaos,cli}.py`), MIT license, GitHub Actions CI, and unit-test suite verifying analytical limits, conservation laws (`< 1e-13`), and physical negative controls.
-
-Planned deliverables funded by the **\$4,000** Unitary Fund microgrant (Weeks 1–12):
-- **Weeks 1–4 — Adapters for QuTiP, Qiskit Aer & PennyLane:** Export calibrated 5-channel `gamma_k` budgets and hardware `T2_DP` ceilings directly into `qutip.Qobj` collapse operators and `qiskit_aer.noise.NoiseModel` thermal/dephasing channels, plus interactive Jupyter tutorials.
-- **Weeks 5–8 — Expanded Experimental Presets & Multi-Qubit Lindblad Chains:** Add 10+ published experimental configurations (NV centers, superconducting fluxonium, optical lattice clocks, Penning traps, levitated nanoparticles with active feedback cooling) and sparse vectorized multi-qubit XXZ/SYK scrambling benchmarks with SFF error bars.
-- **Weeks 9–12 — PyPI Release, Documentation Site & Benchmarks:** Publish `v0.2.0` to PyPI, build Sphinx/MkDocs API docs with reproducible benchmark notebooks, and integrate automated parameter sweeps (`P_mbar`, `T_env_K`, `radius_m`) into the CLI.
+With Unitary Fund support, `qdeco-bench` will bridge directly into mainstream open-source quantum simulation stacks (**QuTiP** and **Qiskit Aer**) so practitioners can convert physical chamber/trap parameters directly into calibrated open-system noise operators without re-deriving formulas from scattered literature.
 
 ---
 
-## 4. Open-Source Impact & Sustainability
+## 3. Honest Current Project Status
 
-- Permissive **MIT License** ensures barrier-free reuse across academic labs and open-source quantum frameworks.
-- Modular `dataclasses` + pure `numpy`/`scipy` architecture keeps maintenance overhead low and CI fast (`< 15s` across Python 3.9–3.12).
-- Clear contribution guidelines and negative-control test templates encourage experimental groups to submit PRs with new trap or qubit noise presets.
+- **What already works (`v0.2.0`):** Pure `numpy`+`scipy` core with independent numerical quadrature cross-checks, exact CPTP Liouvillian propagator (`expm`), 2D Crank–Nicolson Fokker–Planck solver, 2D spectral chaos diagnostics with standard errors, CLI with `--json` and `report` table synchronization, multi-OS CI (Ubuntu/macOS/Windows, Python 3.10–3.13).
+- **Current adoption:** Single maintainer, `v0.2.0` just released; **zero external contributors or production users yet**. Building QuTiP/Qiskit Aer exporters and clean PyPI packaging is specifically aimed at making `qdeco-bench` directly adoptable by the existing Unitary Fund software ecosystem.
 
 ---
 
-## 5. Budget Breakdown (\$4,000 USD)
+## 4. Work Packages & Acceptance Criteria (12 Weeks, \$4,000)
 
-| Item | Allocation | Purpose |
+### WP1 — QuTiP & Qiskit Aer Noise-Model Exporters (Weeks 1–5)
+- **Deliverables:** Optional extras (`pip install "qdeco-bench[qutip]"` and `"[qiskit]"`) providing `to_qutip_collapse_ops(cfg)` and `to_qiskit_noise_model(hw_spec)` translating `PlatformConfig` budgets and `HardwarePlatformSpec` into QuTiP `Qobj` rates and Qiskit Aer `phase_damping_error` / `thermal_relaxation_error` channels.
+- **Acceptance Criteria:** Automated integration tests in CI verifying exported QuTiP `mesolve` / Qiskit Aer `AerSimulator` dephasing rates match analytical `Gamma_env_total_Hz` within `1%`.
+
+### WP2 — Published Experimental Preset Catalog & CLI Parameter Sweeps (Weeks 6–9)
+- **Deliverables:** `10+` peer-reviewed literature presets (superconducting fluxonium, SiV/NV centers in diamond, Yb+ optical clocks, nanoparticle feedback-cooled traps) with DOI citations, plus `qdeco-bench sweep --param pressure_mbar` exporting CSV/JSON sensitivity curves.
+- **Acceptance Criteria:** Every preset linked to its published parameter table and verified by unit/regression tests; CLI sweep handles edge cases (`param = 0`) cleanly.
+
+### WP3 — PyPI Release, Documentation Site & Reproducible Notebooks (Weeks 10–12)
+- **Deliverables:** Publish `qdeco-bench 0.3.0` on PyPI, build `MkDocs` API documentation site deployed to GitHub Pages, and add 2 Jupyter tutorials (optomechanical bottleneck analysis & QuTiP export walkthrough).
+- **Acceptance Criteria:** Fresh `pip install qdeco-bench` passes smoke suite cleanly on Linux/macOS/Windows; tutorials execute cleanly under CI via `nbconvert --execute`.
+
+---
+
+## 5. Risks & Mitigations
+
+| Risk | Mitigation |
+|---|---|
+| Dependency drift / API changes in QuTiP 5 vs Qiskit Aer | Keep optional exporters strictly isolated behind extra dependencies; core `qdeco_bench` stays `numpy` + `scipy` only with optional CI matrix job. |
+| Single maintainer bandwidth | Scope strictly bounded to 3 WPs (12 weeks); `[FILL IN: state guaranteed weekly hours, e.g., 10-12 hrs/week]`. |
+| Low initial adoption without community outreach | Publish on PyPI, share reproducible notebooks in Unitary Fund Discord / QuTiP discussions, and add `CITATION.cff` + preset PR template. |
+
+---
+
+## 6. Budget Breakdown (\$4,000 USD)
+
+| Category | Amount | Description |
 |---|---:|---|
-| Core Engineering & Ecosystem Adapters (QuTiP / Qiskit) | \$2,600 | Implementation, test coverage, and PyPI `v0.2.0` release |
-| Documentation, Tutorials & Interactive Benchmark Notebooks | \$800 | Sphinx/MkDocs site and reproducible optomechanics/SFF notebooks |
-| Compute / CI & Benchmarking Infrastructure | \$600 | Multi-architecture CI testing and large-N sparse SFF ensemble validation |
+| Maintainer Engineering (WP1 & WP2) | \$2,800 | QuTiP / Qiskit Aer exporter adapters, 10+ cited presets, CLI sweep, integration tests |
+| Documentation, Tutorials & PyPI Release (WP3) | \$800 | MkDocs site, 2 executable tutorial notebooks, PyPI packaging & release automation |
+| Benchmarking & Multi-Platform QA | \$400 | Extended CI verification across dependency matrices (`qutip`, `qiskit-aer`, `numpy`/`scipy` min/latest) |
 | **Total Requested** | **\$4,000** | |

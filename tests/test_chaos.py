@@ -1,9 +1,10 @@
-"""Tests for 2D quantum chaos ensembles, Wigner surmises, and Spectral Form Factors."""
+"""Tests for 2D quantum chaos ensembles, standard errors, Wigner surmises, and SFF."""
 from __future__ import annotations
 
 import math
 
 import numpy as np
+import pytest
 
 from qdeco_bench.chaos import (
     analyze_sff_regimes,
@@ -11,6 +12,7 @@ from qdeco_bench.chaos import (
     build_integrable_2d_lattice,
     build_magnetic_cavity_2d,
     spacing_ratio_histogram,
+    spacing_ratio_stats,
     spacing_ratios,
     spectral_form_factor,
     unfold_spectrum,
@@ -27,7 +29,7 @@ def test_wigner_surmise_pdf_normalized() -> None:
         assert abs(norm - 1.0) < 1.0e-4
 
 
-def test_poisson_to_goe_to_gue_and_sff_ramp() -> None:
+def test_spacing_ratio_stats_and_poisson_to_goe_to_gue() -> None:
     ev_p, herm_p = build_integrable_2d_lattice(29, 25)
     ev_g, herm_g, n_sites = build_magnetic_cavity_2d(alpha_flux=0.0)
     ev_u, herm_u, _ = build_magnetic_cavity_2d(alpha_flux=0.137)
@@ -35,18 +37,22 @@ def test_poisson_to_goe_to_gue_and_sff_ramp() -> None:
     assert max(herm_p, herm_g, herm_u) < 1.0e-13
     assert n_sites > 500
 
-    r_p = float(np.mean(spacing_ratios(ev_p)))
-    r_g = float(np.mean(spacing_ratios(ev_g)))
-    r_u = float(np.mean(spacing_ratios(ev_u)))
+    st_p = spacing_ratio_stats(ev_p)
+    st_g = spacing_ratio_stats(ev_g)
+    st_u = spacing_ratio_stats(ev_u)
 
-    assert 0.34 < r_p < 0.44
-    assert 0.48 < r_g < 0.56
-    assert 0.57 < r_u < 0.64
-    assert r_p < r_g < r_u
+    assert st_p["n_ratios"] > 300
+    assert 0.0 < st_p["stderr"] < 0.03
+    assert 0.34 < st_p["mean"] < 0.44
+    assert 0.48 < st_g["mean"] < 0.56
+    assert 0.57 < st_u["mean"] < 0.64
+    assert st_p["mean"] < st_g["mean"] < st_u["mean"]
 
     hist = spacing_ratio_histogram(spacing_ratios(ev_u))
     assert len(hist["r_centers"]) == 12
 
+
+def test_sff_slope_dip_ramp_plateau() -> None:
     taus = np.linspace(0.03, 1.50, 90)
     pois_runs = [
         spectral_form_factor(unfold_spectrum(build_integrable_2d_continuum(asp)), taus)
@@ -66,3 +72,10 @@ def test_poisson_to_goe_to_gue_and_sff_ramp() -> None:
     assert reg_u["dip_min"] < 0.45
     assert reg_u["ramp_slope"] > 0.55
     assert reg_u["ramp_slope"] > 2.5 * max(reg_p["ramp_slope"], 0.01)
+
+
+def test_chaos_validation_errors() -> None:
+    with pytest.raises(ValueError):
+        wigner_surmise_r_pdf(np.array([0.5]), "unknown")
+    with pytest.raises(ValueError):
+        build_magnetic_cavity_2d(nx=3, ny=3)

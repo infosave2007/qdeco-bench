@@ -1,9 +1,11 @@
 """Open-quantum-system solvers and quantum-information uncertainty benchmarks.
 
 Includes:
-  - General CPTP Lindblad master-equation integrator (RK4) with trace/positivity checks
+  - Exact CPTP Liouvillian superoperator propagator (via matrix exponential expm)
+  - General N-level explicit RK4 Lindblad integrator (high accuracy for small gamma*dt;
+    unlike the superoperator exponential, RK4 does not strictly enforce positivity at large dt)
   - Pointer-state einselection and unequal Born-weight conservation benchmark
-  - Mass-conserving 2D finite-volume Crank-Nicolson Fokker-Planck solver for Born relaxation
+  - Mass-conserving 2D finite-volume Crank-Nicolson Fokker-Planck solver
   - Wavefunction uncertainty suite: Heisenberg, Bialynicki-Birula-Mycielski (BBM)
     entropic sum, Quantum Fisher Information, GUP minimum length, and Mandelstam-Tamm QSL
 """
@@ -13,6 +15,7 @@ import math
 from typing import Any, Sequence
 
 import numpy as np
+from scipy.linalg import expm
 from scipy.sparse import csc_matrix, eye as sp_eye
 from scipy.sparse.linalg import splu
 
@@ -20,6 +23,113 @@ HBAR_C_MEV_FM = 197.3269804
 HBAR_GEV_S = 6.582119569e-25
 BBM_LOWER_BOUND = 1.0 + math.log(math.pi)
 _TRAPZ = getattr(np, "trapezoid", None) or getattr(np, "trapz")
+
+
+def _validate_square_operator(mat: np.ndarray, name: str) -> np.ndarray:
+    arr = np.asarray(mat, dtype=np.complex128)
+    if arr.ndim != 2 or arr.shape[0] != arr.shape[1] or arr.shape[0] == 0:
+        raise ValueError(f"{name} must be a non-empty square 2D array, got shape {arr.shape}")
+    return arr
+
+
+def _diagnostics_from_trajectory(
+    rhos: Sequence[np.ndarray],
+    times: Sequence[float],
+    diag_init: np.ndarray,
+) -> dict[str, Any]:
+    max_tr_err = 0.0
+    max_herm_err = 0.0
+    max_diag_drift = 0.0
+    min_eig_seen = float("inf")
+    t_hist: list[float] = []
+    svn_hist: list[float] = []
+    purity_hist: list[float] = []
+
+    for t_cur, rho in zip(times, rhos):
+        tr_err = abs(float(np.real(np.trace(rho))) - 1.0)
+        herm_err = float(np.max(np.abs(rho - rho.conj().T)))
+        evals = np.linalg.eigvalsh(0.5 * (rho + rho.conj().T))
+        max_tr_err = max(max_tr_err, tr_err)
+        max_herm_err = max(max_herm_err, herm_err)
+        min_eig_seen = min(min_eig_seen, float(np.min(evals)))
+        diag_cur = np.real(np.diag(rho))
+        max_diag_drift = max(max_diag_drift, float(np.max(np.abs(diag_cur - diag_init))))
+
+        ev_pos = evals[evals > 1.0e-15]
+        svn = float(-np.sum(ev_pos * np.log(ev_pos))) if len(ev_pos) > 0 else 0.0
+        t_hist.append(float(t_cur))
+        svn_hist.append(svn)
+        purity_hist.append(float(np.real(np.trace(rho @ rho))))
+
+    rho_end = np.asarray(rhos[-1], dtype=np.complex128)
+    return {
+        "rho_final": rho_end,
+        "T_final": float(times[-1]),
+        "max_trace_err": float(max_tr_err),
+        "max_hermiticity_err": float(max_herm_err),
+        "max_diag_drift": float(max_diag_drift),
+        "min_eigenvalue": float(min_eig_seen),
+        "purity_final": float(np.real(np.trace(rho_end @ rho_end))),
+        "t_grid": t_hist,
+        "S_vN_t": svn_hist,
+        "purity_t": purity_hist,
+    }
+
+
+def build_liouvillian_superoperator(
+    hamiltonian: np.ndarray,
+    jump_ops: Sequence[np.ndarray],
+) -> np.ndarray:
+    """Build the exact d^2 x d^2 column-vectorized Liouvillian L in vec(d rho/dt) = L vec(rho).
+
+    Using vec(A X B) = (B^T kron A) vec(X) in Fortran/column-major order:
+      -i [H, rho] = -i (I kron H - H^T kron I) vec(rho)
+      L_k rho L_k^dag - 0.5 (L_k^dag L_k rho + rho L_k^dag L_k)
+        = (L_k^* kron L_k - 0.5 (I kron N_k + N_k^T kron I)) vec(rho).
+    """
+    h_op = _validate_square_operator(hamiltonian, "hamiltonian")
+    dim = h_op.shape[0]
+    ident = np.eye(dim, dtype=np.complex128)
+    liouv = -1j * (np.kron(ident, h_op) - np.kron(h_op.T, ident))
+
+    for op_raw in jump_ops:
+        op = _validate_square_operator(op_raw, "jump_op")
+        if op.shape != h_op.shape:
+            raise ValueError(f"jump_op shape {op.shape} does not match hamiltonian {h_op.shape}")
+        n_op = op.conj().T @ op
+        liouv = liouv + (
+            np.kron(op.conj(), op)
+            - 0.5 * (np.kron(ident, n_op) + np.kron(n_op.T, ident))
+        )
+    return liouv
+
+
+def solve_lindblad_exact(
+    rho0: np.ndarray,
+    hamiltonian: np.ndarray,
+    jump_ops: Sequence[np.ndarray],
+    times: Sequence[float] | np.ndarray,
+) -> dict[str, Any]:
+    """Propagate an N-level density matrix with the exact CPTP channel exp(L t).
+
+    Guaranteed trace-preserving and completely positive for any step size or damping rate.
+    """
+    rho_init = _validate_square_operator(rho0, "rho0").copy()
+    dim = rho_init.shape[0]
+    t_arr = np.asarray(times, dtype=np.float64)
+    if t_arr.ndim != 1 or len(t_arr) == 0 or np.any(t_arr < 0.0):
+        raise ValueError("times must be a non-empty 1D sequence of non-negative times")
+
+    liouv = build_liouvillian_superoperator(hamiltonian, jump_ops)
+    vec0 = rho_init.reshape((-1,), order="F")
+    diag_init = np.real(np.diag(rho_init)).copy()
+
+    rhos: list[np.ndarray] = []
+    for t_val in t_arr:
+        vec_t = expm(liouv * float(t_val)) @ vec0
+        rhos.append(vec_t.reshape((dim, dim), order="F"))
+
+    return _diagnostics_from_trajectory(rhos, t_arr.tolist(), diag_init)
 
 
 def solve_lindblad_rk4(
@@ -30,10 +140,16 @@ def solve_lindblad_rk4(
     n_steps: int = 800,
     sample_stride: int = 20,
 ) -> dict[str, Any]:
-    """Integrate d rho/dt = -i [H, rho] + sum_k (L_k rho L_k^dag - 0.5 {L_k^dag L_k, rho})."""
-    rho = np.array(rho0, dtype=np.complex128, copy=True)
-    h_op = np.array(hamiltonian, dtype=np.complex128, copy=False)
-    jumps = [np.array(op, dtype=np.complex128, copy=False) for op in jump_ops]
+    """Integrate d rho/dt = -i [H, rho] + D[L](rho) using explicit 4th-order Runge-Kutta.
+
+    Accurate when (||H|| + ||L||^2) * dt << 1; does not strictly enforce complete
+    positivity at stiff time steps (use solve_lindblad_exact for exact CPTP maps).
+    """
+    if dt <= 0.0 or n_steps < 0:
+        raise ValueError("dt must be positive and n_steps non-negative")
+    rho = _validate_square_operator(rho0, "rho0").copy()
+    h_op = _validate_square_operator(hamiltonian, "hamiltonian")
+    jumps = [_validate_square_operator(op, "jump_op") for op in jump_ops]
     jump_pairs = [(op, op.conj().T, op.conj().T @ op) for op in jumps]
 
     def _rhs(r: np.ndarray) -> np.ndarray:
@@ -42,32 +158,14 @@ def solve_lindblad_rk4(
             dr = dr + (op @ r @ op_dag - 0.5 * (n_op @ r + r @ n_op))
         return dr
 
-    max_tr_err = 0.0
-    max_herm_err = 0.0
-    min_eig_seen = float("inf")
-    t_hist: list[float] = []
-    svn_hist: list[float] = []
-    purity_hist: list[float] = []
     diag_init = np.real(np.diag(rho)).copy()
-    max_diag_drift = 0.0
+    sampled_rhos: list[np.ndarray] = []
+    sampled_times: list[float] = []
 
     for step in range(n_steps + 1):
-        tr_err = abs(float(np.real(np.trace(rho))) - 1.0)
-        herm_err = float(np.max(np.abs(rho - rho.conj().T)))
-        evals = np.linalg.eigvalsh(0.5 * (rho + rho.conj().T))
-        max_tr_err = max(max_tr_err, tr_err)
-        max_herm_err = max(max_herm_err, herm_err)
-        min_eig_seen = min(min_eig_seen, float(np.min(evals)))
-        diag_cur = np.real(np.diag(rho))
-        max_diag_drift = max(max_diag_drift, float(np.max(np.abs(diag_cur - diag_init))))
-
-        if sample_stride > 0 and step % sample_stride == 0:
-            ev_pos = evals[evals > 1.0e-15]
-            svn = float(-np.sum(ev_pos * np.log(ev_pos))) if len(ev_pos) > 0 else 0.0
-            t_hist.append(round(step * dt, 6))
-            svn_hist.append(svn)
-            purity_hist.append(float(np.real(np.trace(rho @ rho))))
-
+        if sample_stride > 0 and (step % sample_stride == 0 or step == n_steps):
+            sampled_rhos.append(rho.copy())
+            sampled_times.append(round(step * dt, 6))
         if step < n_steps:
             k1 = _rhs(rho)
             k2 = _rhs(rho + 0.5 * dt * k1)
@@ -75,18 +173,7 @@ def solve_lindblad_rk4(
             k4 = _rhs(rho + dt * k3)
             rho = rho + (dt / 6.0) * (k1 + 2.0 * k2 + 2.0 * k3 + k4)
 
-    return {
-        "rho_final": rho,
-        "T_final": float(n_steps * dt),
-        "max_trace_err": float(max_tr_err),
-        "max_hermiticity_err": float(max_herm_err),
-        "max_diag_drift": float(max_diag_drift),
-        "min_eigenvalue": float(min_eig_seen),
-        "purity_final": float(np.real(np.trace(rho @ rho))),
-        "t_grid": t_hist,
-        "S_vN_t": svn_hist,
-        "purity_t": purity_hist,
-    }
+    return _diagnostics_from_trajectory(sampled_rhos, sampled_times, diag_init)
 
 
 def run_pointer_dephasing_benchmark(
@@ -95,10 +182,13 @@ def run_pointer_dephasing_benchmark(
     gamma: float = 1.5,
     dt: float = 0.005,
     n_steps: int = 800,
+    method: str = "exact",
 ) -> dict[str, Any]:
     """Verify unequal Born pointer-state conservation under Z-dephasing Lindblad dynamics."""
     if not (0.0 < p0 < 1.0):
         raise ValueError("p0 must lie strictly in (0, 1)")
+    if gamma < 0.0:
+        raise ValueError("gamma must be non-negative")
     p1 = 1.0 - p0
     psi0 = np.array([math.sqrt(p0), math.sqrt(p1)], dtype=np.complex128)
     rho0 = np.outer(psi0, psi0.conj())
@@ -106,7 +196,15 @@ def run_pointer_dephasing_benchmark(
     h_op = 0.5 * omega * z_op
     jump_ops = [math.sqrt(gamma) * z_op] if gamma > 0.0 else []
 
-    sol = solve_lindblad_rk4(rho0, h_op, jump_ops, dt=dt, n_steps=n_steps, sample_stride=20)
+    method_key = method.lower()
+    if method_key == "exact":
+        times = np.linspace(0.0, dt * n_steps, max(2, n_steps // 20 + 1))
+        sol = solve_lindblad_exact(rho0, h_op, jump_ops, times)
+    elif method_key == "rk4":
+        sol = solve_lindblad_rk4(rho0, h_op, jump_ops, dt=dt, n_steps=n_steps, sample_stride=20)
+    else:
+        raise ValueError(f"Unknown method {method!r}; expected 'exact' or 'rk4'")
+
     rho_end = sol["rho_final"]
     t_end = sol["T_final"]
     coh_0 = float(abs(rho0[0, 1]))
@@ -114,15 +212,17 @@ def run_pointer_dephasing_benchmark(
     coh_analytic = math.sqrt(p0 * p1) * math.exp(-2.0 * gamma * t_end)
     coh_rel_err = abs(coh_end - coh_analytic) / max(coh_analytic, 1.0e-12)
     shannon_exact = float(-p0 * math.log(p0) - p1 * math.log(p1))
-    svn_end = sol["S_vN_t"][-1]
     svn_hist = sol["S_vN_t"]
+    svn_end = svn_hist[-1]
 
     return {
+        "method": method_key,
         "gamma": float(gamma),
         "p0": float(p0),
         "p1": float(p1),
         "T_final": t_end,
         "max_trace_err": sol["max_trace_err"],
+        "max_hermiticity_err": sol["max_hermiticity_err"],
         "max_born_weight_drift": sol["max_diag_drift"],
         "min_eigenvalue": sol["min_eigenvalue"],
         "purity_final": sol["purity_final"],
@@ -139,6 +239,8 @@ def run_pointer_dephasing_benchmark(
 
 def build_detailed_balance_2d_generator(p_eq: np.ndarray, dx: float, diffusion_d: float) -> csc_matrix:
     """Construct a mass-conserving 2D finite-volume Fokker-Planck generator with steady state p_eq."""
+    if dx <= 0.0 or diffusion_d < 0.0:
+        raise ValueError("dx must be positive and diffusion_d non-negative")
     nx, ny = p_eq.shape
     n = nx * ny
     rows: list[int] = []
@@ -206,6 +308,8 @@ def solve_2d_fokker_planck(
     n_steps: int = 120,
 ) -> dict[str, Any]:
     """Solve 2D detailed-balance Fokker-Planck relaxation by Crank-Nicolson with sparse LU."""
+    if dx <= 0.0 or dt <= 0.0 or diffusion_d < 0.0 or n_steps < 0:
+        raise ValueError("Invalid integration parameter for solve_2d_fokker_planck")
     nx, ny = p_eq.shape
     n = nx * ny
     cell_area = dx * dx

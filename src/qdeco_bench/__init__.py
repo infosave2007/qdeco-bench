@@ -10,6 +10,7 @@ from .chaos import (
     build_integrable_2d_lattice,
     build_magnetic_cavity_2d,
     spacing_ratio_histogram,
+    spacing_ratio_stats,
     spacing_ratios,
     spectral_form_factor,
     unfold_spectrum,
@@ -34,15 +35,17 @@ from .open_quantum import (
     BBM_LOWER_BOUND,
     analyze_wavefunction_uncertainty,
     build_detailed_balance_2d_generator,
+    build_liouvillian_superoperator,
     gup_minimum_length_fm,
     make_double_slit_vortex_target,
     mandelstam_tamm_qsl_s,
     run_pointer_dephasing_benchmark,
     solve_2d_fokker_planck,
+    solve_lindblad_exact,
     solve_lindblad_rk4,
 )
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 __all__ = [
     "__version__",
@@ -59,6 +62,7 @@ __all__ = [
     "build_detailed_balance_2d_generator",
     "build_integrable_2d_continuum",
     "build_integrable_2d_lattice",
+    "build_liouvillian_superoperator",
     "build_magnetic_cavity_2d",
     "csl_rate_hz",
     "diosi_penrose_rate_hz",
@@ -74,8 +78,10 @@ __all__ = [
     "run_pointer_dephasing_benchmark",
     "seismic_trap_decoherence_hz",
     "solve_2d_fokker_planck",
+    "solve_lindblad_exact",
     "solve_lindblad_rk4",
     "spacing_ratio_histogram",
+    "spacing_ratio_stats",
     "spacing_ratios",
     "spectral_form_factor",
     "unfold_spectrum",

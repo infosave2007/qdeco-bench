@@ -4,25 +4,24 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-green.svg)](pyproject.toml)
 
-**`qdeco-bench`** is an open-source Python benchmark suite for **quantum decoherence budgeting**, **open-quantum-system solvers**, and **2D quantum chaos / spectral scrambling diagnostics**.
+**`qdeco-bench`** is an open-source Python benchmark suite for **5-channel quantum decoherence budgeting**, **open-quantum-system solvers**, and **2D quantum chaos / spectral scrambling diagnostics**.
 
-It gives quantum hardware engineers, levitated-optomechanics experimentalists, and open-quantum-systems researchers fast, deterministic, dependency-light (`numpy` + `scipy`) tools to audit:
+It gives quantum hardware engineers, levitated-optomechanics experimentalists, and open-quantum-systems researchers fast, deterministic, dependency-light (`numpy` + `scipy`) tools with documented physical regimes ([`docs/MODELS.md`](docs/MODELS.md)):
 
 1. **Five-Channel Environmental Decoherence & Collapse Floors (`qdeco_bench.decoherence`)**:
-   - Kinetic residual gas scattering (vacuum localization saturation)
-   - Blackbody photon Rayleigh scattering + internal thermal dipole emission
-   - Optical tweezer photon-recoil heating (Mie-capped)
-   - Conductive-wall magnetic Johnson noise (with optional superconducting Meissner screening)
-   - Seismic / mechanical trap-gradient noise
-   - Extended uniform-sphere Diósi–Penrose (`Gamma_DP`) and Continuous Spontaneous Localization (`CSL`, GRW & Adler) collapse rates + fundamental hardware `T2_DP` ceilings.
-2. **CPTP Open-Quantum Solvers & Information Bounds (`qdeco_bench.open_quantum`)**:
-   - General N-level RK4 Lindblad master-equation solver with machine-precision trace/positivity diagnostics and unequal Born-weight pointer einselection benchmarks.
+   - Kinetic residual gas scattering (Joos–Zeh/Hornberger interpolation between long-wavelength $\Delta x^2$ scaling and geometric saturation)
+   - Blackbody photon Rayleigh scattering, internal thermal emission, and background absorption (Romero-Isart 2011 $R^3$ dipole model with detailed balance)
+   - Optical tweezer photon-recoil heating (Mie-capped Rayleigh cross section)
+   - Thermal magnetic Johnson wall noise from Biot–Savart / Henkel–Pötting PSD (half-space $d^{-3}$ and finite slab $t_{\mathrm{wall}}$ with explicit `shield_attenuation`)
+   - Seismic / mechanical trap-gradient noise (one-sided displacement PSD $S_x$ convention)
+   - Extended uniform-sphere Diósi–Penrose (`Gamma_DP`), uniform-sphere 3D k-space CSL (`GRW` & `Adler`), and hardware `T2_DP` coherence ceilings.
+2. **Open-Quantum Solvers & Information Bounds (`qdeco_bench.open_quantum`)**:
+   - Strict CPTP Liouvillian superoperator propagator `solve_lindblad_exact` ($\exp(\mathcal{L}t)$ via `scipy.linalg.expm`) plus explicit RK4 solver `solve_lindblad_rk4` for small-step integration.
    - Mass-conserving 2D finite-volume Crank–Nicolson Fokker–Planck solver for double-slit + phase-vortex relaxation under the H-theorem.
-   - Wavefunction uncertainty suite: Robertson–Heisenberg `dx * dp`, Białynicki-Birula–Mycielski (BBM) entropic sum `S_x + S_p >= 1 + ln(pi)`, Quantum Fisher Information Cramér–Rao bound, generalized uncertainty length scales, and Mandelstam–Tamm quantum speed limits.
+   - Wavefunction uncertainty suite: Heisenberg `dx * dp`, Białynicki-Birula–Mycielski (BBM) entropic sum `S_x + S_p >= 1 + ln(pi)`, Quantum Fisher Information, GUP bounds, and Mandelstam–Tamm quantum speed limits.
 3. **2D Quantum Chaos & Spectral Form Factor Diagnostics (`qdeco_bench.chaos`)**:
-   - Integrable 2D lattice (Poisson), T-symmetric desymmetrized 2D stadium-core cavity (GOE), and Peierls magnetic-flux cavity (GUE) tight-binding Hamiltonians.
-   - Adjacent level-spacing ratio `<r>` distributions vs. closed-form Atas et al. (2013) Wigner surmises.
-   - Polynomial spectral unfolding and Gaussian-filtered Spectral Form Factor (SFF) extracting slope–dip–ramp–plateau scrambling metrics.
+   - Integrable 2D lattices/continuum billiards (Poisson), T-symmetric desymmetrized stadium cavities (GOE), and Peierls magnetic-flux cavities (GUE) with finite-sample `<r> +/- stderr` vs. Atas *et al.* (2013) Wigner surmises (`Poisson: 0.3863`, `GOE: 0.5307`, `GUE: 0.5996`).
+   - Polynomial spectral unfolding and Gaussian-filtered Spectral Form Factor (SFF) extracting dip, linear scrambling ramp slope, and plateau.
 
 ---
 
@@ -32,7 +31,7 @@ It gives quantum hardware engineers, levitated-optomechanics experimentalists, a
 pip install -e .
 ```
 
-For running tests:
+For development and tests:
 
 ```bash
 pip install -e ".[dev]"
@@ -47,91 +46,54 @@ pytest -v
 # 1. Compare 5-channel decoherence budgets & DP SNR across optomechanical setups
 qdeco-bench budget
 
-# 2. Evaluate gravitational T2_DP floors against real quantum hardware coherence times
+# 2. Evaluate gravitational T2_DP floors against quantum hardware coherence times
 qdeco-bench hardware
 
-# 3. Verify CPTP Lindblad pointer einselection with unequal (0.70, 0.30) Born weights
-qdeco-bench lindblad --p0 0.70 --gamma 1.5
+# 3. Run CPTP exact exponential Lindblad pointer einselection benchmark (0.70, 0.30)
+qdeco-bench lindblad --p0 0.70 --gamma 1.5 --method exact
 
-# 4. Run 2D Poisson -> GOE -> GUE level spacing & SFF scrambling diagnostics
-qdeco-bench chaos --alpha 0.137
+# 4. Run 2D Poisson -> GOE -> GUE spacing statistics (+/- stderr) & SFF diagnostics
+qdeco-bench chaos --alpha 0.137 --nx 48 --ny 34
+
+# 5. Print live-computed Markdown benchmark tables
+qdeco-bench report
 ```
 
-Every subcommand supports `--json` for machine-readable CI/pipeline output.
+Every subcommand supports `--json` for machine-readable output.
 
 ---
 
-## Python API Example
+## Verified Benchmark Tables
 
-```python
-from qdeco_bench import (
-    DEFAULT_OPTOMECHANICAL_PLATFORMS,
-    evaluate_platform_budget,
-    run_pointer_dephasing_benchmark,
-    build_magnetic_cavity_2d,
-    spacing_ratios,
-)
-import numpy as np
+Generated directly from code (`qdeco-bench report` — checked against live code in `tests/test_docs_sync.py`):
 
-# Five-channel decoherence budget on a 1 um cryogenic Meissner Nb sphere
-nb_cfg = DEFAULT_OPTOMECHANICAL_PLATFORMS[2]
-budget = evaluate_platform_budget(nb_cfg)
-print(f"Gamma_DP = {budget['Gamma_DP_Hz']:.2f} Hz, SNR_DP = {budget['SNR_DP']:.2f}, bottleneck = {budget['dominant_bottleneck_channel']}")
+<!-- BEGIN:BENCHMARK_TABLES -->
+### Optomechanical & Free-Fall Decoherence Budgets
 
-# Unequal-weight pointer einselection benchmark (0.70 / 0.30)
-ein = run_pointer_dephasing_benchmark(p0=0.70, gamma=1.5)
-print(f"Born weight drift = {ein['max_born_weight_drift']:.2e}, S_vN = {ein['S_vN_final']:.5f}")
+| Platform | `Gamma_DP` [Hz] | `Gamma_CSL_GRW` [Hz] | `Gamma_env` [Hz] | Dominant Channel | `SNR_DP` |
+|---|---:|---:|---:|---|---:|
+| `Vienna_Optical_SiO2_200nm_Trap` | `1.750e-03` | `9.042e+03` | `4.022e+13` | `optical_recoil_Hz` | `4.351e-17` |
+| `Ground_Laserless_Diamond_1um_FreeFall_NbShield` | `4.373e+01` | `4.341e+07` | `8.280e+00` | `gas_Hz` | `5.282e+00` |
+| `Ground_Meissner_Nb_1um_FreeFall_NbShield` | `2.600e+02` | `2.581e+08` | `8.280e+00` | `gas_Hz` | `3.140e+01` |
+| `Space_MAQRO_Diamond_500nm_1e16mbar` | `1.713e-01` | `5.646e+05` | `2.071e-02` | `gas_Hz` | `8.273e+00` |
+| `Space_MAQRO_Diamond_1um_1e16mbar` | `4.373e+01` | `4.341e+07` | `8.280e-02` | `gas_Hz` | `5.282e+02` |
 
-# 2D magnetic-flux cavity transition to GUE
-evals_gue, herm_err, n_sites = build_magnetic_cavity_2d(alpha_flux=0.137)
-print(f"Sites = {n_sites}, Hermiticity err = {herm_err:.1e}, <r> = {np.mean(spacing_ratios(evals_gue)):.4f}")
-```
+### Quantum Hardware `T2_DP` Ceilings
 
-Run the bundled showcase script:
-
-```bash
-python3 examples/quickstart_benchmarks.py
-```
+| Hardware Platform | `Gamma_DP` [Hz] | `T2_DP` [s] | Lab `T2` [s] | DP Limit < Lab `T2` |
+|---|---:|---:|---:|:---:|
+| `Superconducting_Transmon_Qubit` | `3.163e-15` | `3.161e+14` | `5.00e-04` | No |
+| `Trapped_171Yb_Ion` | `6.126e-12` | `1.632e+11` | `1.00e+01` | No |
+| `Optical_SiO2_100nm_Sphere` | `7.500e-04` | `1.333e+03` | `1.00e-02` | No |
+| `Cryo_Meissner_Nb_1um_Sphere` | `2.600e+02` | `3.847e-03` | `1.00e-01` | Yes |
+| `Cryo_10um_Nb_Membrane` | `2.315e+02` | `4.319e-03` | `1.00e-03` | No |
+<!-- END:BENCHMARK_TABLES -->
 
 ---
 
-## Verified Physical Benchmarks
+## Documentation
 
-| Benchmark Architecture | `Gamma_DP` [Hz] | `T2_DP` [s] | Dominant Env. Channel | `SNR_DP` |
-|---|---:|---:|---|---:|
-| Superconducting Transmon Qubit | `3.16e-15` | `3.16e+14` | Lab noise (`T2 ~ 0.5 ms`) | Blind (`~1e-18`) |
-| Trapped `${}^{171}\mathrm{Yb}^+$` Ion | `6.13e-12` | `1.63e+11` | Lab noise (`T2 ~ 10 s`) | Blind (`~1e-11`) |
-| Optical `200 nm` $\mathrm{SiO}_2$ Tweezer | `1.75e-03` | `5.71e+02` | Optical photon recoil (`4.02e+13 Hz`) | `4.35e-17` (No-Go) |
-| Cryo Free-Fall `1 um` Diamond (`1e-14 mbar`) | `4.37e+01` | `2.29e-02` | Residual gas (`8.28 Hz`) | `5.28` |
-| Cryo Free-Fall `1 um` Meissner Nb (`1e-14 mbar`) | `2.60e+02` | `3.85e-03` | Residual gas (`8.28 Hz`) | `31.02` |
-| Space MAQRO `1 um` Diamond (`1e-16 mbar`) | `4.37e+01` | `2.29e-02` | Residual gas (`0.083 Hz`) | `528.18` |
-
----
-
-## Project Layout
-
-```text
-qdeco-bench/
-├── src/qdeco_bench/
-│   ├── __init__.py
-│   ├── decoherence.py     # 5-channel env noise, DP/CSL models, hardware T2 ceilings
-│   ├── open_quantum.py    # CPTP Lindblad RK4, 2D Crank-Nicolson FP, BBM/QFI/QSL
-│   ├── chaos.py           # 2D Poisson/GOE/GUE cavities, <r>, Wigner surmise, SFF
-│   └── cli.py             # CLI entry points (`qdeco-bench`)
-├── examples/
-│   └── quickstart_benchmarks.py
-├── tests/
-│   ├── test_decoherence.py
-│   ├── test_open_quantum.py
-│   ├── test_chaos.py
-│   └── test_cli.py
-├── docs/
-│   └── UNITARY_FUND_PROPOSAL.md
-├── pyproject.toml
-├── LICENSE
-└── .github/workflows/ci.yml
-```
-
-## Contributing & License
-
-Contributions, additional experimental platform presets, and QuTiP/Qiskit noise-model adapters are welcome via pull request. Licensed under the [MIT License](LICENSE).
+- [Physical Models, Equations & Validity Limits](docs/MODELS.md)
+- [Changelog](CHANGELOG.md)
+- [Contributing Guide](CONTRIBUTING.md)
+- [MIT License](LICENSE)

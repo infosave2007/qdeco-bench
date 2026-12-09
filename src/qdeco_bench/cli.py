@@ -17,7 +17,7 @@ from .chaos import (
     build_integrable_2d_continuum,
     build_integrable_2d_lattice,
     build_magnetic_cavity_2d,
-    spacing_ratios,
+    spacing_ratio_stats,
     spectral_form_factor,
     unfold_spectrum,
 )
@@ -65,12 +65,12 @@ def _cmd_hardware(as_json: bool) -> int:
     return 0
 
 
-def _cmd_lindblad(p0: float, gamma: float, as_json: bool) -> int:
-    res = run_pointer_dephasing_benchmark(p0=p0, gamma=gamma)
+def _cmd_lindblad(p0: float, gamma: float, method: str, as_json: bool) -> int:
+    res = run_pointer_dephasing_benchmark(p0=p0, gamma=gamma, method=method)
     if as_json:
         print(json.dumps(res, indent=2))
         return 0
-    print(f"Lindblad Z-dephasing (p0={res['p0']:.2f}, p1={res['p1']:.2f}, gamma={res['gamma']:.2f}):")
+    print(f"Lindblad Z-dephasing (method={res['method']}, p0={res['p0']:.2f}, p1={res['p1']:.2f}, gamma={res['gamma']:.2f}):")
     print(f"  Max trace error       : {res['max_trace_err']:.3e}")
     print(f"  Max Born weight drift : {res['max_born_weight_drift']:.3e}")
     print(f"  Min eigenvalue        : {res['min_eigenvalue']:.3e}")
@@ -80,35 +80,35 @@ def _cmd_lindblad(p0: float, gamma: float, as_json: bool) -> int:
 
 
 def _cmd_chaos(alpha: float, nx: int, ny: int, as_json: bool) -> int:
-    ev_p, herm_p = build_integrable_2d_lattice(nx=max(15, nx - 5), ny=max(15, ny + 1))
+    ev_p, herm_p = build_integrable_2d_lattice(nx=max(15, nx - 10), ny=max(15, ny - 6))
     ev_g, herm_g, n_sites = build_magnetic_cavity_2d(alpha_flux=0.0, nx=nx, ny=ny)
     ev_u, herm_u, _ = build_magnetic_cavity_2d(alpha_flux=alpha, nx=nx, ny=ny)
 
-    r_p = float(np.mean(spacing_ratios(ev_p)))
-    r_g = float(np.mean(spacing_ratios(ev_g)))
-    r_u = float(np.mean(spacing_ratios(ev_u)))
+    st_p = spacing_ratio_stats(ev_p)
+    st_g = spacing_ratio_stats(ev_g)
+    st_u = spacing_ratio_stats(ev_u)
 
     taus = np.linspace(0.03, 1.50, 90)
     pois_runs = [
         spectral_form_factor(unfold_spectrum(build_integrable_2d_continuum(asp)), taus)
         for asp in (0.5 * math.pi, math.sqrt(2.0), math.sqrt(3.0), math.sqrt(5.0), math.e / 2.0)
     ]
-    kernel_p = np.ones(7, dtype=np.float64) / 7.0
-    k_p = np.convolve(np.mean(pois_runs, axis=0), kernel_p, mode="same")
+    k_p = np.convolve(np.mean(pois_runs, axis=0), np.ones(7, dtype=np.float64) / 7.0, mode="same")
     k_u = spectral_form_factor(unfold_spectrum(ev_u), taus, smooth_window=5)
     sff_p = analyze_sff_regimes(taus, k_p)
     sff_u = analyze_sff_regimes(taus, k_u)
 
     payload = {
         "cavity_sites": n_sites,
+        "grid": [nx, ny],
         "alpha_flux": alpha,
         "hermiticity_max_err": max(herm_p, herm_g, herm_u),
         "spacing_ratios": {
-            "Poisson_2D": r_p,
+            "Poisson_2D": st_p,
             "Poisson_ref": R_MEAN_POISSON,
-            "GOE_2D": r_g,
+            "GOE_2D": st_g,
             "GOE_ref": R_MEAN_GOE,
-            "Magnetic_GUE_2D": r_u,
+            "Magnetic_GUE_2D": st_u,
             "GUE_ref": R_MEAN_GUE,
         },
         "sff": {
@@ -119,11 +119,53 @@ def _cmd_chaos(alpha: float, nx: int, ny: int, as_json: bool) -> int:
     if as_json:
         print(json.dumps(payload, indent=2))
         return 0
-    print(f"2D Spectral Transition (N_sites={n_sites}, alpha={alpha:.3f}):")
-    print(f"  <r> Poisson 2D : {r_p:.4f} (exact {R_MEAN_POISSON:.4f})")
-    print(f"  <r> Cavity GOE : {r_g:.4f} (exact {R_MEAN_GOE:.4f})")
-    print(f"  <r> Flux GUE   : {r_u:.4f} (exact {R_MEAN_GUE:.4f})")
+    print(f"2D Spectral Transition (grid={nx}x{ny}, N_sites={n_sites}, alpha={alpha:.3f}):")
+    print(f"  <r> Poisson 2D : {st_p['mean']:.4f} +/- {st_p['stderr']:.4f} (ref {R_MEAN_POISSON:.4f})")
+    print(f"  <r> Cavity GOE : {st_g['mean']:.4f} +/- {st_g['stderr']:.4f} (ref {R_MEAN_GOE:.4f})")
+    print(f"  <r> Flux GUE   : {st_u['mean']:.4f} +/- {st_u['stderr']:.4f} (ref {R_MEAN_GUE:.4f})")
     print(f"  SFF ramp slope : Poisson {sff_p['ramp_slope']:.3f} vs Flux GUE {sff_u['ramp_slope']:.3f}")
+    return 0
+
+
+def generate_markdown_report() -> str:
+    """Generate live-computed Markdown benchmark tables synced with the codebase."""
+    budgets = [evaluate_platform_budget(cfg) for cfg in DEFAULT_OPTOMECHANICAL_PLATFORMS]
+    hw_rows = evaluate_hardware_t2_floors()
+
+    lines = [
+        "### Optomechanical & Free-Fall Decoherence Budgets",
+        "",
+        "| Platform | `Gamma_DP` [Hz] | `Gamma_CSL_GRW` [Hz] | `Gamma_env` [Hz] | Dominant Channel | `SNR_DP` |",
+        "|---|---:|---:|---:|---|---:|",
+    ]
+    for b in budgets:
+        lines.append(
+            f"| `{b['name']}` | `{b['Gamma_DP_Hz']:.3e}` | `{b['Gamma_CSL_GRW_Hz']:.3e}` | "
+            f"`{b['Gamma_env_total_Hz']:.3e}` | `{b['dominant_bottleneck_channel']}` | `{b['SNR_DP']:.3e}` |"
+        )
+    lines.extend([
+        "",
+        "### Quantum Hardware `T2_DP` Ceilings",
+        "",
+        "| Hardware Platform | `Gamma_DP` [Hz] | `T2_DP` [s] | Lab `T2` [s] | DP Limit < Lab `T2` |",
+        "|---|---:|---:|---:|:---:|",
+    ])
+    for hw in hw_rows:
+        flag = "Yes" if hw["DP_dominant_over_lab"] else "No"
+        lines.append(
+            f"| `{hw['platform']}` | `{hw['Gamma_DP_Hz']:.3e}` | `{hw['T2_DP_limit_s']:.3e}` | "
+            f"`{hw['lab_T2_s']:.2e}` | {flag} |"
+        )
+    return "\n".join(lines)
+
+
+def _cmd_report(as_json: bool) -> int:
+    budgets = [evaluate_platform_budget(cfg) for cfg in DEFAULT_OPTOMECHANICAL_PLATFORMS]
+    hw_rows = evaluate_hardware_t2_floors()
+    if as_json:
+        print(json.dumps({"optomechanical_budgets": budgets, "hardware_t2_floors": hw_rows}, indent=2))
+        return 0
+    print(generate_markdown_report())
     return 0
 
 
@@ -140,16 +182,20 @@ def build_parser() -> argparse.ArgumentParser:
     p_hw = sub.add_parser("hardware", help="Compare gravitational T2_DP bounds across hardware platforms.")
     p_hw.add_argument("--json", action="store_true", help="Emit JSON output.")
 
-    p_lind = sub.add_parser("lindblad", help="Run exact CPTP Lindblad pointer einselection benchmark.")
+    p_lind = sub.add_parser("lindblad", help="Run Lindblad pointer einselection benchmark.")
     p_lind.add_argument("--p0", type=float, default=0.70, help="Initial |0> Born probability weight.")
     p_lind.add_argument("--gamma", type=float, default=1.50, help="Dephasing rate gamma.")
+    p_lind.add_argument("--method", choices=("exact", "rk4"), default="exact", help="Propagator method.")
     p_lind.add_argument("--json", action="store_true", help="Emit JSON output.")
 
     p_chaos = sub.add_parser("chaos", help="Run 2D Poisson -> GOE -> GUE and SFF scrambling benchmark.")
     p_chaos.add_argument("--alpha", type=float, default=0.137, help="Peierls magnetic flux parameter.")
-    p_chaos.add_argument("--nx", type=int, default=34, help="Grid points along x.")
-    p_chaos.add_argument("--ny", type=int, default=24, help="Grid points along y.")
+    p_chaos.add_argument("--nx", type=int, default=48, help="Grid points along x.")
+    p_chaos.add_argument("--ny", type=int, default=34, help="Grid points along y.")
     p_chaos.add_argument("--json", action="store_true", help="Emit JSON output.")
+
+    p_report = sub.add_parser("report", help="Generate live-computed Markdown benchmark tables.")
+    p_report.add_argument("--json", action="store_true", help="Emit JSON output.")
 
     return parser
 
@@ -162,9 +208,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     if args.command == "hardware":
         return _cmd_hardware(args.json)
     if args.command == "lindblad":
-        return _cmd_lindblad(args.p0, args.gamma, args.json)
+        return _cmd_lindblad(args.p0, args.gamma, args.method, args.json)
     if args.command == "chaos":
         return _cmd_chaos(args.alpha, args.nx, args.ny, args.json)
+    if args.command == "report":
+        return _cmd_report(args.json)
     parser.error(f"Unknown command: {args.command}")
     return 2
 

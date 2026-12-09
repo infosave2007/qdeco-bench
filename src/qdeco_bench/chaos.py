@@ -1,10 +1,11 @@
 """2D quantum chaos ensembles, Wigner-surmise spacing ratios, and Spectral Form Factors.
 
 Provides:
-  - Integrable 2D tight-binding rectangle (Poisson benchmark)
+  - Integrable 2D continuum rectangle and tight-binding lattice (Poisson benchmark)
   - Desymmetrized 2D stadium cavity with smooth radial core and Peierls magnetic flux
-    demonstrating clean Poisson -> GOE -> GUE transitions on exact Hermitian operators
-  - Adjacent level-spacing ratio <r> diagnostics & Atas et al. Wigner surmises
+    demonstrating clean Poisson -> GOE -> GUE transitions on Hermitian operators
+  - Adjacent level-spacing ratio <r> statistics with standard errors (mean +/- stderr)
+    and closed-form Atas et al. (2013) Wigner surmises
   - Polynomial spectral unfolding and Gaussian-filtered Spectral Form Factor (SFF)
     extracting dip, linear scrambling ramp slope, and Heisenberg plateau
 """
@@ -40,12 +41,29 @@ def spacing_ratios(
     hi_frac: float = 0.85,
 ) -> np.ndarray:
     """Compute adjacent spacing ratios r_n = min(s_n, s_{n-1}) / max(s_n, s_{n-1})."""
+    if not (0.0 <= lo_frac < hi_frac <= 1.0):
+        raise ValueError("Require 0 <= lo_frac < hi_frac <= 1")
     e_sorted = np.sort(np.real(evals))
     n = len(e_sorted)
     sub = e_sorted[int(lo_frac * n) : int(hi_frac * n)]
     s = np.diff(sub)
     s_pos = s[s > 1.0e-11]
     return np.minimum(s_pos[:-1], s_pos[1:]) / np.maximum(s_pos[:-1], s_pos[1:])
+
+
+def spacing_ratio_stats(
+    evals: np.ndarray,
+    lo_frac: float = 0.15,
+    hi_frac: float = 0.85,
+) -> dict[str, Any]:
+    """Compute mean adjacent spacing ratio <r> and its standard error."""
+    ratios = spacing_ratios(evals, lo_frac=lo_frac, hi_frac=hi_frac)
+    n_r = len(ratios)
+    if n_r == 0:
+        raise ValueError("Insufficient positive level spacings to compute statistics")
+    mean_r = float(np.mean(ratios))
+    stderr_r = float(np.std(ratios, ddof=1) / math.sqrt(n_r)) if n_r > 1 else 0.0
+    return {"mean": mean_r, "stderr": stderr_r, "n_ratios": int(n_r)}
 
 
 def spacing_ratio_histogram(ratios: np.ndarray, n_bins: int = 12) -> dict[str, list[float]]:
@@ -64,6 +82,8 @@ def build_integrable_2d_continuum(
     max_levels: int = 600,
 ) -> np.ndarray:
     """Energy spectrum of an integrable 2D continuum rectangle with irrational aspect ratio."""
+    if aspect_ratio <= 0.0 or n_max < 2 or max_levels < 1:
+        raise ValueError("Invalid parameters for continuum spectrum")
     m_i = np.arange(1, n_max, dtype=np.float64)
     n_i = np.arange(1, n_max, dtype=np.float64)
     evals = np.sort((m_i[:, None] ** 2 + aspect_ratio * (n_i[None, :] ** 2)).ravel())
@@ -76,6 +96,8 @@ def build_integrable_2d_lattice(
     ty: float = 0.5 * math.pi,
 ) -> tuple[np.ndarray, float]:
     """Eigenvalues and Hermiticity error of an integrable 2D rectangle with incommensurate hopping."""
+    if nx < 2 or ny < 2:
+        raise ValueError("Lattice dimensions must be >= 2")
     n_sites = nx * ny
     tx = 1.0
     h = np.zeros((n_sites, n_sites), dtype=np.float64)
@@ -103,6 +125,8 @@ def build_magnetic_cavity_2d(
     ny: int = 24,
 ) -> tuple[np.ndarray, float, int]:
     """Eigenvalues of a 2D stadium + off-center regular-core cavity with Peierls magnetic flux."""
+    if nx < 6 or ny < 6:
+        raise ValueError("Cavity grid dimensions must be >= 6")
     xs = np.linspace(0.0, 1.45, nx)
     ys = np.linspace(0.0, 1.00, ny)
     dx = xs[1] - xs[0]
