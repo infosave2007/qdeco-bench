@@ -13,7 +13,7 @@ It gives quantum hardware engineers, levitated-optomechanics experimentalists, a
    - Kinetic residual gas scattering (Joos–Zeh/Hornberger interpolation between long-wavelength $\Delta x^2$ scaling and geometric saturation)
    - Blackbody photon Rayleigh scattering, internal thermal emission, and background absorption (Romero-Isart 2011 $R^3$ dipole model with detailed balance)
    - Optical tweezer photon-recoil heating (Mie-capped Rayleigh cross section)
-   - Thermal magnetic Johnson wall noise from Biot–Savart / Henkel–Pötting PSD (half-space $d^{-3}$ and finite slab $t_{\mathrm{wall}}$ with explicit `shield_attenuation`)
+   - Thermal magnetic Johnson wall noise from Biot–Savart / Henkel–Pötting PSD (`1/(64*pi)` parallel, `1/(32*pi)` normal, half-space $d^{-3}$ and finite slab $t_{\mathrm{wall}}$, exact spherical demagnetization $\chi/(1+\chi/3)$, and explicit `shield_attenuation`)
    - Seismic / mechanical trap-gradient noise (one-sided displacement PSD $S_x$ convention)
    - Extended uniform-sphere Diósi–Penrose (`Gamma_DP`), uniform-sphere 3D k-space CSL (`GRW` & `Adler`), parameter sweeps (`sweep_platform_parameter`), and **8** cited hardware `T2_DP` ceilings.
 2. **QuTiP & Qiskit Aer Noise-Model Exporters (`qdeco_bench.exporters`)**:

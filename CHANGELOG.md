@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.2] - 2026-12-12
+
+### Fixed
+- **Exact 3D Biot–Savart Magnetic Johnson Gradient PSD & Spherical Demagnetization (`qdeco_bench.decoherence.magnetic_johnson_noise_hz`):**
+  - Replaced the isotropic-style `3/(16*pi)` prefactor with exact Varpula–Poutanen / Henkel–Pötting Biot–Savart integration for normal bias $\mathbf{B}_0 \parallel \hat{z}$: `1/(64*pi)` for parallel separations (`orientation="parallel"`, $\partial_x B_z$, `12x` lower) and `1/(32*pi)` for normal separations (`orientation="normal"`, $\partial_z B_z$, `6x` lower).
+  - Applied the exact spherical demagnetization factor $\chi_{\mathrm{eff}} = \chi_{\mathrm{mag}} / (1 + \chi_{\mathrm{mag}}/3)$, giving $\chi_{\mathrm{eff}} = -3/2$ (`2.25x` rate enhancement in $\mu^2$) for an ideal Meissner sphere ($\chi_{\mathrm{mag}} = -1$).
+  - Added independent Biot–Savart algebraic and demagnetization verification tests in `tests/test_decoherence.py`.
+
 ## [0.3.0] - 2026-12-09
 
 ### Added

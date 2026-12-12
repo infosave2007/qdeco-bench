@@ -1,6 +1,6 @@
 # Physical Models, Equations, and Validity Boundaries
 
-This reference documents every analytical and numerical model implemented in `qdeco-bench` (`v0.2.0`), along with exact SI units, literature sources, and regimes of validity.
+This reference documents every analytical and numerical model implemented in `qdeco-bench` (`v0.3.2`), along with exact SI units, literature sources, and regimes of validity.
 
 ---
 
@@ -19,7 +19,7 @@ Following Romero-Isart *et al.*, *Phys. Rev. A* **84**, 052121 (2011), Eqs. (56)
 $$\Gamma_{\mathrm{bb,sc}} = \frac{8!\,8\zeta(9) c}{9\pi} R^6 \left|\frac{\varepsilon' - 1}{\varepsilon' + 2}\right|^2 \left(\frac{k_B T_{\mathrm{env}}}{\hbar c}\right)^9 \Delta x^2,$$
 $$\Gamma_{\mathrm{bb,em/ab}}(T) = \frac{16\pi^5}{189} c R^3 \operatorname{Im}\!\left[\frac{\varepsilon - 1}{\varepsilon + 2}\right]\left(\frac{k_B T}{\hbar c}\right)^6 \Delta x^2, \qquad \operatorname{Im}\!\left[\frac{\varepsilon - 1}{\varepsilon + 2}\right] = \frac{3\varepsilon''}{(\varepsilon'+2)^2 + (\varepsilon'')^2}.$$
 Returns `(gamma_scatter_hz, gamma_emit_hz, gamma_absorb_hz)` evaluated at `(T_env, T_int)`. When $T_{\mathrm{int}} = T_{\mathrm{env}}$, detailed balance $\Gamma_{\mathrm{em}} = \Gamma_{\mathrm{ab}}$ holds identically.
-- **Validity:** Rayleigh/dipole limit ($k_{\mathrm{th}} R \ll 1$) and dipole localization ($\Delta x \ll \lambda_{\mathrm{th}}$). Assumes frequency-independent $\varepsilon(\omega_{\mathrm{th}})$ in the thermal band.
+- **Validity:** Rayleigh/dipole limit ($k_{\mathrm{th}} R \ll 1$) and dipole localization ($\Delta x \ll \lambda_{\mathrm{th}}$). Assumes frequency-independent $\varepsilon(\omega_{\mathrm{th}})$ in the thermal band (for the cryogenic metallic `Ground_Meissner_Nb` preset, the dielectric blackbody values are merely a negligible placeholder at $20\,\mathrm{mK}$ / $4\,\mathrm{K}$, where residual gas scattering dominates by orders of magnitude).
 
 ### 1.3 Optical Tweezer Photon Recoil (`optical_tweezer_recoil_hz`)
 For a laser beam of intensity $I_0$ ($\mathrm{W/m^2}$) and wavenumber $k_L = 2\pi/\lambda_L$:
@@ -27,11 +27,11 @@ $$\sigma_{\mathrm{eff}} = \min\!\left(\frac{k_L^4 \alpha_{\mathrm{vol}}^2}{6\pi}
 $$\Gamma_{\mathrm{opt}} = \frac{I_0 \sigma_{\mathrm{eff}}}{\hbar \omega_L}\left[1 - \exp\!\left(-\frac{1}{2}(k_L \Delta x)^2\right)\right].$$
 
 ### 1.4 Magnetic Johnson Wall Noise (`magnetic_johnson_noise_hz`)
-Following Henkel & Pötting (1999) via Biot–Savart current fluctuations in a conductor of conductivity $\sigma$ and temperature $T_{\mathrm{shield}}$ at wall distance $d$ and optional slab thickness $t_{\mathrm{wall}}$:
-$$S_{\nabla B}^{\mathrm{2\text{-}sided}}(0) = \frac{3}{16\pi}\mu_0^2 k_B T_{\mathrm{shield}} \sigma \cdot \mathrm{geom}(d, t_{\mathrm{wall}}) \quad [\mathrm{T^2\,s\,m^{-2}}],$$
+Following Varpula & Poutanen (1984) and Henkel & Pötting (1999) via exact 3D Biot–Savart integration over current fluctuations in a conductor of conductivity $\sigma$ and temperature $T_{\mathrm{shield}}$ at wall distance $d$ and optional slab thickness $t_{\mathrm{wall}}$, for static bias $\mathbf{B}_0 \parallel \hat{z}$ normal to the conducting wall:
+$$S_{\nabla B}^{\mathrm{2\text{-}sided}}(0) = c_{\mathrm{orient}}\,\mu_0^2 k_B T_{\mathrm{shield}} \sigma \cdot \mathrm{geom}(d, t_{\mathrm{wall}}) \quad [\mathrm{T^2\,s\,m^{-2}}], \qquad c_{\mathrm{orient}} = \begin{cases} \frac{1}{64\pi}, & \text{parallel } (\partial_x B_z), \\ \frac{1}{32\pi}, & \text{normal } (\partial_z B_z), \end{cases}$$
 $$\mathrm{geom}(d, t_{\mathrm{wall}}) = \begin{cases} d^{-3}, & t_{\mathrm{wall}} = \infty \ (\text{half-space}), \\ d^{-3} - (d + t_{\mathrm{wall}})^{-3}, & \text{finite slab of thickness } t_{\mathrm{wall}}, \end{cases}$$
-$$\Gamma_{\mathrm{mag}} = \frac{1}{2}\left(\frac{\mu_{\mathrm{ind}}}{\hbar}\right)^2 S_{\nabla B}^{\mathrm{2\text{-}sided}}(0)\,\Delta x^2 \cdot \eta_{\mathrm{shield}} \quad [\mathrm{Hz}], \qquad \mu_{\mathrm{ind}} = \frac{|\chi_{\mathrm{mag}}| V B_{\mathrm{hold}}}{\mu_0}.$$
-Here `shield_attenuation` ($\eta_{\mathrm{shield}} \in [0, 1]$) is an explicit dimensionless parameter (e.g., $1.0$ for unshielded normal walls, $10^{-8}$ when modeling a superconducting Nb shield well below $T_c$).
+$$\Gamma_{\mathrm{mag}} = \frac{1}{2}\left(\frac{\mu_{\mathrm{ind}}}{\hbar}\right)^2 S_{\nabla B}^{\mathrm{2\text{-}sided}}(0)\,\Delta x^2 \cdot \eta_{\mathrm{shield}} \quad [\mathrm{Hz}], \qquad \mu_{\mathrm{ind}} = \frac{|\chi_{\mathrm{eff}}| V B_{\mathrm{hold}}}{\mu_0}, \qquad \chi_{\mathrm{eff}} = \frac{\chi_{\mathrm{mag}}}{1 + \chi_{\mathrm{mag}}/3}.$$
+The spherical demagnetization factor gives $\chi_{\mathrm{eff}} = -3/2$ (a $2.25\times$ enhancement in $\mu_{\mathrm{ind}}^2$) for an ideal Meissner sphere ($\chi_{\mathrm{mag}} = -1$). Here `shield_attenuation` ($\eta_{\mathrm{shield}} \in [0, 1]$) is an explicit dimensionless parameter (e.g., $1.0$ for unshielded normal walls, $10^{-8}$ when modeling a superconducting Nb shield well below $T_c$).
 - **Validity:** Quasi-static ohmic limit ($\omega \tau_e \ll 1$, skin depth $\delta \gg d$ or $t_{\mathrm{wall}}$). Note that for thick normal conductors below $\sim 1\,\mathrm{kHz}$ skin depth $\delta(\omega)$ softens the low-frequency white-noise plateau; this expression provides an upper-bound thermal gradient noise estimate.
 
 ### 1.5 Seismic / Mechanical Trap-Gradient Noise (`seismic_trap_decoherence_hz`)

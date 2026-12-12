@@ -127,6 +127,29 @@ def test_magnetic_johnson_half_space_slab_and_shield_scaling() -> None:
     g_unshielded = magnetic_johnson_noise_hz(*args, t_wall_m=1.0e-3, shield_attenuation=1.0)
     assert math.isclose(g_shielded / g_unshielded, 1.0e-8, rel_tol=1.0e-12)
 
+    # Exact Biot-Savart coefficients (1/(64 pi) parallel, 1/(32 pi) normal) & spherical demagnetization
+    d_wall = 5.0e-3
+    rad = 1.0e-6
+    b0 = 1.0e-4
+    dx = 1.0e-6
+    vol = (4.0 / 3.0) * math.pi * (rad ** 3)
+    mu_meissner = 1.5 * vol * b0 / MU_0  # chi = -1 -> chi_eff = -3/2
+    s_par = (1.0 / (64.0 * math.pi)) * (MU_0 ** 2) * K_B * 4.0 * 6.0e7 / (d_wall ** 3)
+    expected_par = 0.5 * ((mu_meissner / HBAR) ** 2) * s_par * (dx ** 2)
+    got_par = magnetic_johnson_noise_hz(6.0e7, 4.0, d_wall, rad, b0, -1.0, dx, t_wall_m=None, orientation="parallel")
+    got_norm = magnetic_johnson_noise_hz(6.0e7, 4.0, d_wall, rad, b0, -1.0, dx, t_wall_m=None, orientation="normal")
+    assert math.isclose(got_par, expected_par, rel_tol=1.0e-12)
+    assert math.isclose(got_norm / got_par, 2.0, rel_tol=1.0e-12)
+
+    # Weak susceptibility limit vs Meissner sphere reproduces exact 1.5^2 = 2.25 demagnetization enhancement
+    g_weak = magnetic_johnson_noise_hz(6.0e7, 4.0, d_wall, rad, b0, -1.0e-6, dx, t_wall_m=None)
+    assert math.isclose(got_par / (g_weak * 1.0e12), 2.25, rel_tol=1.0e-6)
+
+    with pytest.raises(ValueError):
+        magnetic_johnson_noise_hz(*args, orientation="diagonal")
+    with pytest.raises(ValueError):
+        magnetic_johnson_noise_hz(6.0e7, 4.0, d_wall, rad, b0, -3.0, dx)
+
 
 def test_gas_long_wavelength_joos_zeh_limit_and_explicit_temp() -> None:
     p_mbar = 1.0e-10

@@ -250,11 +250,18 @@ def magnetic_johnson_noise_hz(
     dx_m: float,
     t_wall_m: Optional[float] = None,
     shield_attenuation: float = 1.0,
+    orientation: str = "parallel",
 ) -> float:
     """Thermal magnetic Johnson gradient noise rate [Hz] near a conducting wall or slab.
 
-    Uses the Henkel-Potting (1999) Biot-Savart two-sided field-gradient PSD
-    S_{grad B}(0) = (3 / 16 pi) * mu_0^2 * k_B * T * sigma * geom [T^2 s / m^2],
+    Assumes the static bias field B_0 is normal to the conducting surface (along z),
+    a homogeneous sphere with exact spherical demagnetization factor
+    chi_eff = chi_mag / (1 + chi_mag / 3) (yielding chi_eff = -3/2 for a Meissner sphere
+    with chi_mag = -1), and Biot-Savart / Henkel-Potting two-sided field-gradient PSD:
+      - orientation="parallel" (superposition separation Delta x parallel to wall, d_x B_z):
+          S_{d_x B_z}^{2-sided}(0) = (1 / (64 * pi)) * mu_0^2 * k_B * T * sigma * geom(d, t_wall)
+      - orientation="normal" (superposition separation Delta z normal to wall, d_z B_z):
+          S_{d_z B_z}^{2-sided}(0) = (1 / (32 * pi)) * mu_0^2 * k_B * T * sigma * geom(d, t_wall)
     where geom = 1/d^3 for a half-space (t_wall_m=None) and
     geom = 1/d^3 - 1/(d + t_wall)^3 -> 3 t_wall / d^4 for a finite slab of thickness t_wall_m.
     """
@@ -264,15 +271,32 @@ def magnetic_johnson_noise_hz(
     _require_non_negative("radius_m", radius_m)
     _require_non_negative("dx_m", dx_m)
     _require_non_negative("shield_attenuation", shield_attenuation)
+    if not math.isfinite(chi_mag) or chi_mag <= -3.0:
+        raise ValueError(f"chi_mag must be finite and > -3 for a physical sphere, got {chi_mag!r}")
+    if orientation == "parallel":
+        coeff = 1.0 / (64.0 * math.pi)
+    elif orientation == "normal":
+        coeff = 1.0 / (32.0 * math.pi)
+    else:
+        raise ValueError(f"orientation must be 'parallel' or 'normal', got {orientation!r}")
     if t_wall_m is not None:
         _require_non_negative("t_wall_m", t_wall_m)
         if t_wall_m == 0.0:
             return 0.0
-    if sigma_cond_s_m == 0.0 or t_shield_k == 0.0 or radius_m == 0.0 or b_hold_t == 0.0 or dx_m == 0.0 or shield_attenuation == 0.0:
+    if (
+        sigma_cond_s_m == 0.0
+        or t_shield_k == 0.0
+        or radius_m == 0.0
+        or b_hold_t == 0.0
+        or chi_mag == 0.0
+        or dx_m == 0.0
+        or shield_attenuation == 0.0
+    ):
         return 0.0
 
     vol = (4.0 / 3.0) * math.pi * (radius_m ** 3)
-    mu_moment = abs(chi_mag) * vol * abs(b_hold_t) / MU_0
+    chi_eff = chi_mag / (1.0 + chi_mag / 3.0)
+    mu_moment = abs(chi_eff) * vol * abs(b_hold_t) / MU_0
 
     if t_wall_m is None:
         geom = 1.0 / (d_wall_m ** 3)
@@ -282,9 +306,7 @@ def magnetic_johnson_noise_hz(
     else:
         geom = (1.0 / (d_wall_m ** 3)) - (1.0 / ((d_wall_m + t_wall_m) ** 3))
 
-    s_grad_b_2sided = (
-        (3.0 / (16.0 * math.pi)) * (MU_0 ** 2) * K_B * t_shield_k * sigma_cond_s_m * geom
-    )
+    s_grad_b_2sided = coeff * (MU_0 ** 2) * K_B * t_shield_k * sigma_cond_s_m * geom
     return float(0.5 * ((mu_moment / HBAR) ** 2) * s_grad_b_2sided * (dx_m ** 2) * shield_attenuation)
 
 
